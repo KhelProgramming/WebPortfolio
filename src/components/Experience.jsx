@@ -1,17 +1,19 @@
-function Experience() {
+import { useGLTF, OrbitControls, Center } from "@react-three/drei";
+
+export default function Experience() {
+	const { nodes } = useGLTF("../../public/models/RoomPortfolio.glb");
+
 	return (
 		<>
+			<OrbitControls makeDefault />
 			<ambientLight intensity={0.5} />
 			<directionalLight
-				position={[1, 2, 3]}
-				intensity={1.5}
+				position={[5, 5, 5]}
+				intensity={1}
 			/>
-			<mesh>
-				<meshStandardMaterial color="cyan" />
-				<boxGeometry />
-			</mesh>
+			<Center>
+				<primitive object={nodes.Scene} />
+			</Center>
 		</>
 	);
 }
-
-export default Experience;
