@@ -1,15 +1,30 @@
-import { useGLTF, OrbitControls, Center } from "@react-three/drei";
+import { useGLTF, OrbitControls, Center, useTexture } from "@react-three/drei";
+import { useEffect } from "react";
+import * as THREE from "three";
 
-export default function Experience() {
+function Experience() {
 	const { nodes } = useGLTF("../../public/models/RoomPortfolio.glb");
+
+	const dayTexture = useTexture("../../public/images/Room_Day_FIXED.png");
+	dayTexture.flipY = false;
+	dayTexture.colorspace = THREE.SRGBColorSpace;
+
+	(useEffect(() => {
+		nodes.Scene.traverse((child) => {
+			if (child.isMesh) {
+				child.material = new THREE.MeshBasicMaterial({ map: dayTexture });
+			}
+		});
+	}),
+		[nodes, dayTexture]);
 
 	return (
 		<>
-			<OrbitControls makeDefault />
-			<ambientLight intensity={0.5} />
-			<directionalLight
-				position={[5, 5, 5]}
-				intensity={1}
+			<OrbitControls
+				makeDefault
+				minDistance={1}
+				maxDistance={15}
+				enablePan={false}
 			/>
 			<Center>
 				<primitive object={nodes.Scene} />
@@ -17,3 +32,5 @@ export default function Experience() {
 		</>
 	);
 }
+
+export default Experience;
