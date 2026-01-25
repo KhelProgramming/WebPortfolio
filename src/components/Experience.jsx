@@ -1,6 +1,6 @@
 import { useGLTF, OrbitControls, Center, useTexture } from "@react-three/drei";
 import { useEffect } from "react";
-import * as THREE from "three";
+import * as THREE from "three"; 
 
 function Experience() {
 	const { nodes } = useGLTF("../../public/models/RoomPortfolio.glb");
@@ -34,3 +34,4 @@ function Experience() {
 }
 
 export default Experience;
+
