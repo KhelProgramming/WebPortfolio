@@ -1,6 +1,7 @@
 import { OrbitControls, Center } from "@react-three/drei";
 import Room from "./Room";
 import Lightings from "./Lightings";
+import Keyboard from "./Keyboard";
 
 function Experience() {
 	return (
@@ -14,6 +15,7 @@ function Experience() {
 			<Lightings />
 			<Center>
 				<Room />
+				<Keyboard />
 			</Center>
 		</>
 	);
