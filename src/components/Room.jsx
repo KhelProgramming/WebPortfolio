@@ -1,13 +1,15 @@
 import { useGLTF, useTexture } from "@react-three/drei";
 import { useEffect } from "react";
 import * as THREE from "three";
- 
+
 function Room() {
 	const { nodes } = useGLTF("../../public/models/Portfolio7.glb");
-	const Texture = useTexture("../../public/images/TUNAY.png");
+	const Texture = useTexture({
+		baked: "../../public/images/TUNAY.png",
+	});
 
-	Texture.flipY = false;
-	Texture.colorspace = THREE.SRGBColorSpace;
+	Texture.baked.flipY = false;
+	Texture.baked.colorspace = THREE.SRGBColorSpace;
 
 	useEffect(() => {
 		nodes.Scene.traverse((child) => {
@@ -107,13 +109,14 @@ function Room() {
 				}
 
 				child.material = new THREE.MeshStandardMaterial({
-					map: Texture,
+					map: Texture.baked,
 					roughness: 0.4,
 				});
 
 				if (
 					childName.includes("brown_floor001") ||
-					childName.includes("wooden_wall")
+					childName.includes("wooden_wall") ||
+					childName.includes("wall_desk_khel")
 				) {
 					child.material.roughness = 0.1;
 					child.material.envMapIntensity = 1;
