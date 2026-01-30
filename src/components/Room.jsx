@@ -1,7 +1,7 @@
 import { useGLTF, useTexture } from "@react-three/drei";
 import { useEffect } from "react";
 import * as THREE from "three";
-
+ 
 function Room() {
 	const { nodes } = useGLTF("../../public/models/Portfolio7.glb");
 	const Texture = useTexture("../../public/images/TUNAY.png");
