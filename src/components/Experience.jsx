@@ -1,4 +1,5 @@
 import { OrbitControls, Center } from "@react-three/drei";
+import { EffectComposer, Bloom } from "@react-three/postprocessing";
 import Room from "./Room";
 import Lightings from "./Lightings";
 import Keyboard from "./Keyboard";
@@ -19,6 +20,13 @@ function Experience({ isDarkMode }) {
 				<Room theme={theme} />
 				<Keyboard />
 			</Center>
+			<EffectComposer disableNormalPass>
+				<Bloom
+					luminanceThreshold={1} // "Only glow if brightness is > 1.0"
+					mipmapBlur // Makes the glow soft and expensive-looking
+					intensity={1.5} // How strong the radiation is
+				/>
+			</EffectComposer>
 		</>
 	);
 }
