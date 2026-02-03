@@ -1,40 +1,38 @@
+// src/components/Lightings.jsx
 import { Sky, Environment } from "@react-three/drei";
 
-function Lightings() {
+function Lightings({ theme }) {
+	const sunPositioning = theme.id === "day" ? [5, 1, 5] : [5, -10, 5];
 	return (
 		<>
-			{/* 1. THE SUN: A strong, warm directional light */}
 			<directionalLight
 				castShadow
-				position={[5, 5, 5]} // X and Z control direction, Y controls height (lower = longer shadows)
-				intensity={2.5} // Brightness
-				color={"#ffaa33"} // Golden warm color
-				shadow-mapSize={[1024, 1024]} // Sharper shadows
+				position={[5, 5, 5]}
+				intensity={theme.lighting.sunIntensity}
+				color={theme.lighting.sunColor}
+				shadow-mapSize={[1024, 1024]}
 			/>
 
-			{/* 2. THE SKY FILL: A subtle blue ambient light for the shadows */}
 			<ambientLight
-				intensity={0.3}
-				color={"#b9d5ff"} // Light blue to mimic the sky
+				intensity={theme.lighting.ambientIntensity}
+				color={"#b9d5ff"}
 			/>
 
-			{/* 3. ATMOSPHERE: Adds a realistic sky background */}
 			<Sky
-				sunPosition={[5, 1, 5]} // Match this loosely with your directional light
-				turbidity={0.5} // How "hazy" the air is
-				rayleigh={0.5} // How "blue" the sky is
-				mieCoefficient={0.005} // Scattering of light
+				sunPosition={sunPositioning}
+				turbidity={0.5}
+				rayleigh={0.5}
+				mieCoefficient={0.005}
 			/>
-
-			{/* 4. REALISTIC REFLECTIONS (Optional but recommended) */}
 			<Environment
 				preset="park"
 				blur={0.8}
 				resolution={1024}
+				background={false}
+				environmentIntensity={theme.id === "day" ? 1 : 0.5}
 			/>
 		</>
 	);
 }
 
 export default Lightings;
-
