@@ -2,17 +2,25 @@
 import { Canvas } from "@react-three/fiber";
 // We import our own component (we will create this file next!)
 import Experience from "./components/Experience";
+import { useState } from "react";
+import { DarkModeSwitch } from "react-toggle-dark-mode";
 // We import SASS for styling
 import "./App.scss";
 
 function App() {
+	const [isDarkMode, setDarkMode] = useState(false);
 
-	
 	return (
 		// The Canvas component sets up the Scene, Camera, and Renderer for us.
 		// In Vanilla JS, you'd have to write 50 lines of code just for this!
 		<div className="app-container">
-			<nav className="button-container"></nav>
+			<nav className="button-container">
+				<DarkModeSwitch
+					checked={isDarkMode}
+					onChange={setDarkMode}
+					size={40}
+				/>
+			</nav>
 			<main className="main-container">
 				<Canvas
 					camera={{
@@ -23,7 +31,7 @@ function App() {
 					}}
 				>
 					{/* We put our Experience component inside the Canvas */}
-					<Experience />
+					<Experience isDarkMode={isDarkMode} />
 				</Canvas>
 			</main>
 		</div>
