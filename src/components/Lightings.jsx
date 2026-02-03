@@ -20,11 +20,8 @@ function Lightings({ theme }) {
 				color={"#b9d5ff"}
 			/>
 
-			{/* --- NIGHT MODE LOGIC --- */}
 			{theme.id === "night" && (
 				<>
-					{/* A. MONITOR LIGHT GROUP (Moved Sky OUT of here) */}
-					{/* Position: X=0 (Center), Y=2 (Up), Z=0.5 (Forward) */}
 					<group
 						position={[0.1, 0.005, -1]}
 						rotation={[
@@ -50,9 +47,6 @@ function Lightings({ theme }) {
 						/>
 					</group>
 
-					{/* B. NIGHT SKY (Fixed: Moved outside the group) */}
-					{/* You probably don't want a Sky at night if you have a dark background color, 
-                        but if you do, keep it here. If not, delete this block. */}
 					<Sky
 						sunPosition={sunPositioning}
 						turbidity={0.5}
