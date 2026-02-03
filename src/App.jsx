@@ -21,32 +21,8 @@ function App() {
 					checked={isDarkMode}
 					offColor="#87CEEB" // Sky Blue for Day
 					onColor="#2c3e50" // Dark Blue for Night
-					checkedIcon={
-						<div
-							style={{
-								display: "flex",
-								justifyContent: "center",
-								alignItems: "center",
-								height: "100%",
-								fontSize: 15,
-							}}
-						>
-							🌙
-						</div>
-					}
-					uncheckedIcon={
-						<div
-							style={{
-								display: "flex",
-								justifyContent: "center",
-								alignItems: "center",
-								height: "100%",
-								fontSize: 15,
-							}}
-						>
-							☀️
-						</div>
-					}
+					checkedIcon={<div className="button-icon">🌙</div>}
+					uncheckedIcon={<div className="button-icon">☀️</div>}
 				/>
 			</nav>
 			<main className="main-container">
@@ -55,7 +31,7 @@ function App() {
 						fov: 45, // Field of View: How "wide" the camera lens is
 						near: 0.001, // Don't render things closer than 0.1 units
 						far: 200, // Don't render things further than 200 units
-						position: [-10, 5.5, 7], // [X, Y, Z] coordinates for the camera
+						position: [-10, 7.5, 7], // [X, Y, Z] coordinates for the camera
 					}}
 				>
 					{/* We put our Experience component inside the Canvas */}
