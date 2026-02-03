@@ -1,24 +1,52 @@
 // We import the 'Canvas' - this is our "window" into the 3D world.
 import { Canvas } from "@react-three/fiber";
-// We import our own component (we will create this file next!)
 import Experience from "./components/Experience";
 import { useState } from "react";
-import { DarkModeSwitch } from "react-toggle-dark-mode";
-// We import SASS for styling
+//import { DarkModeSwitch } from "react-toggle-dark-mode";
+import Switch from "react-switch";
 import "./App.scss";
 
 function App() {
 	const [isDarkMode, setDarkMode] = useState(false);
 
+	const toggleTheme = (checked) => {
+		setDarkMode(checked);
+	};
+
 	return (
-		// The Canvas component sets up the Scene, Camera, and Renderer for us.
-		// In Vanilla JS, you'd have to write 50 lines of code just for this!
 		<div className="app-container">
 			<nav className="button-container">
-				<DarkModeSwitch
+				<Switch
+					onChange={toggleTheme}
 					checked={isDarkMode}
-					onChange={setDarkMode}
-					size={40}
+					offColor="#87CEEB" // Sky Blue for Day
+					onColor="#2c3e50" // Dark Blue for Night
+					checkedIcon={
+						<div
+							style={{
+								display: "flex",
+								justifyContent: "center",
+								alignItems: "center",
+								height: "100%",
+								fontSize: 15,
+							}}
+						>
+							🌙
+						</div>
+					}
+					uncheckedIcon={
+						<div
+							style={{
+								display: "flex",
+								justifyContent: "center",
+								alignItems: "center",
+								height: "100%",
+								fontSize: 15,
+							}}
+						>
+							☀️
+						</div>
+					}
 				/>
 			</nav>
 			<main className="main-container">
