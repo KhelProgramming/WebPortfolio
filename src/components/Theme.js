@@ -8,20 +8,20 @@ export const themeConfig = {
             envMapIntensity: 1.0,
         },
         colors: {
-            neonGlow: '#000000',
+            neonGlow: '#F5F5DC',
             neonIntensity: 0
         }
     },
     night: {
         id: 'night',
         lighting: {
-            sunIntensity: 0.5,
+            sunIntensity: 0,
             sunColor: '#88ccff',
             ambientIntensity: 0.2,
-            envMapIntensity: 0.5,
+            envMapIntensity: 0.2,
         },
         colors: {
-            neonGlow: '#ff1100',
+            neonGlow: '#441100',
             neonIntensity: 3
         }
     }
