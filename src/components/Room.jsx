@@ -2,7 +2,7 @@ import { useGLTF, useTexture } from "@react-three/drei";
 import { useEffect } from "react";
 import * as THREE from "three";
 
-function Room() {
+function Room({ theme }) {
 	const { nodes } = useGLTF("../../public/models/Portfolio7.glb");
 	const Texture = useTexture({
 		baked: "../../public/images/TUNAY.png",
@@ -14,8 +14,19 @@ function Room() {
 	useEffect(() => {
 		nodes.Scene.traverse((child) => {
 			if (child.isMesh) {
-				console.log("Found mesh name:", child.name);
+				//console.log("Found mesh name:", child.name);
 				const childName = child.name.toLowerCase();
+
+				if (childName.includes("khel") && !childName.includes("wall_desk")) {
+					child.material = new THREE.MeshStandardMaterial({
+						color: theme.colors.neonGlow,
+						emissive: theme.colors.neonGlow,
+						emissiveIntensity: theme.colors.neonIntensity,
+						roughness: 0.2,
+						toneMapped: false,
+					});
+					return;
+				}
 
 				if (childName.includes("desk_book")) {
 					child.material = new THREE.MeshStandardMaterial({
