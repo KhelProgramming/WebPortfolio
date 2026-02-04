@@ -12,14 +12,16 @@ function Experience({ isDarkMode }) {
 			<OrbitControls
 				makeDefault
 				minDistance={1}
-				maxDistance={15}
+				maxDistance={12}
 				enablePan={true}
+				target={[0, -1, 0]}
 			/>
 			<Lightings theme={theme} />
 			<Center>
 				<Room theme={theme} />
 				<Keyboard />
 			</Center>
+
 			<EffectComposer disableNormalPass>
 				<Bloom
 					luminanceThreshold={1} // "Only glow if brightness is > 1.0"
