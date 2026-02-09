@@ -33,7 +33,7 @@ function App() {
 					camera={{
 						fov: 45, // Field of View: How "wide" the camera lens is
 						near: 0.001, // Don't render things closer than 0.1 units
-						far: 200, // Don't render things further than 200 units
+						far: 500, // Don't render things further than 200 units
 						position: [-10, 7, 10], // [X, Y, Z] coordinates for the camera
 					}}
 				>
