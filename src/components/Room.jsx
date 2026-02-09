@@ -1,7 +1,7 @@
 import { useGLTF } from "@react-three/drei";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
- 
+
 function Room({ theme }) {
 	const { nodes } = useGLTF("../../public/models/Portfolio15.glb");
 
@@ -40,6 +40,8 @@ function Room({ theme }) {
 					child.material = materials.blueStrip;
 				} else if (childName.includes("house_floor")) {
 					child.material = materials.houseFloor;
+				} else if (childName.includes("monitor_screen")) {
+					child.material.emissiveIntensity = 0.4;
 				}
 			}
 		});
