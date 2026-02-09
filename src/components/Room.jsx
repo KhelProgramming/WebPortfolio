@@ -1,7 +1,7 @@
 import { useGLTF } from "@react-three/drei";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
-
+ 
 function Room({ theme }) {
 	const { nodes } = useGLTF("../../public/models/Portfolio15.glb");
 
