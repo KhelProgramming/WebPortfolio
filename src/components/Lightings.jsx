@@ -16,6 +16,13 @@ function Lightings({ theme }) {
 
 	return (
 		<>
+			<group visible={false}>
+				<Stars
+					radius={1}
+					count={1}
+				/>
+				<Environment preset="night" />
+			</group>
 			{/* 1. ATMOSPHERE & FOG */}
 			<color
 				attach="background"
