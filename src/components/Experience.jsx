@@ -1,4 +1,4 @@
-import { OrbitControls, Center } from "@react-three/drei";
+import { OrbitControls } from "@react-three/drei";
 import { EffectComposer, Bloom } from "@react-three/postprocessing";
 import Room from "./Room";
 import Lightings from "./Lightings";
@@ -14,36 +14,41 @@ function Experience({ isDarkMode }) {
 
 	useFrame((state) => {
 		const t = state.clock.getElapsedTime();
-		// Slow, steady breathing motion
-		roomGroup.current.position.y = Math.sin(t * 0.5) * 0.1;
+		if (roomGroup.current) {
+			roomGroup.current.position.y = Math.sin(t * 0.5) * 0.1;
+		}
 	});
+
 	return (
 		<>
 			<OrbitControls
 				makeDefault
-				minDistance={1}
-				maxDistance={20}
-				enablePan={true}
-				target={[0, -1, 0]}
+				minDistance={5}
+				maxDistance={18}
+				enablePan={false}
+				target={[0, 0, 0]}
 			/>
+
 			<Lightings theme={theme} />
-			<Center>
-				<group ref={roomGroup}>
-					<Room theme={theme} />
-					<Keyboard />
-					<BinaryEngine
-						count={50}
-						theme={theme}
-					/>
-				</group>
-			</Center>
+
+			<group
+				ref={roomGroup}
+				position={[0, 0, 0]}
+			>
+				<Room theme={theme} />
+				<Keyboard />
+				<BinaryEngine
+					count={50}
+					theme={theme}
+				/>
+			</group>
 
 			<EffectComposer disableNormalPass>
 				<Bloom
-					luminanceThreshold={0.1} // "Only glow if brightness is > 1.0"
-					mipmapBlur // Makes the glow soft and expensive-looking
-					intensity={1.5} // How strong the radiation is
-					radius={0.5} // How far the glow spreads
+					luminanceThreshold={theme.bloom.luminanceThreshold}
+					intensity={theme.bloom.intensity}
+					mipmapBlur
+					radius={0.5}
 				/>
 			</EffectComposer>
 		</>
