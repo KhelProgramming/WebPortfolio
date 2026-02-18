@@ -6,7 +6,7 @@ import * as THREE from "three";
 function Lightings({ theme }) {
 	const isNight = theme.id === "night";
 	const cloudGroupRef = useRef();
-
+ 
 	useFrame((state) => {
 		if (cloudGroupRef.current) {
 			// Constant orbital drift for atmospheric life
