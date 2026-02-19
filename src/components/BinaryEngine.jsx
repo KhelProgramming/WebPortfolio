@@ -1,46 +1,39 @@
-import { useRef, useMemo, useEffect } from "react";
+import { useRef, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { Text } from "@react-three/drei";
+import { Instances, Instance, Text } from "@react-three/drei";
 
-export default function BinaryEngine({ count = 500, theme }) {
-	const refs = useRef([]);
+function BinaryEngine({ count = 50, theme }) {
+	const instanceRefs = useRef([]);
 
-	useEffect(() => {
-		refs.current = refs.current.slice(0, count);
-	}, [count]);
-
-	// 1. Unified Color Logic
 	const engineColor = useMemo(() => {
-		// Use your theme's exact strip light color
-		const base = new THREE.Color(theme.lighting.stripLightColor);
-		// Multiply by 10 to force the "Glow" while keeping the hue
-		return base.multiplyScalar(10);
-	}, [theme]);
+		return new THREE.Color(theme.lighting.stripLightColor).multiplyScalar(10);
+	}, [theme.lighting.stripLightColor]);
 
 	const particles = useMemo(() => {
-		const temp = [];
-		for (let i = 0; i < count; i++) {
-			temp.push({
-				x: (Math.random() - 0.5) * 7.5,
-				y: Math.random() * -12,
-				z: (Math.random() - 0.5) * 7.5,
-				speed: 0.008 + Math.random() * 0.02,
-				char: Math.random() > 0.5 ? "1" : "0",
-			});
-		}
-		return temp;
+		return Array.from({ length: count }).map(() => ({
+			x: (Math.random() - 0.5) * 7.5,
+			y: Math.random() * -12,
+			z: (Math.random() - 0.5) * 7.5,
+			speed: 0.008 + Math.random() * 0.02,
+			char: Math.random() > 0.5 ? "1" : "0",
+		}));
 	}, [count]);
 
 	useFrame(() => {
 		particles.forEach((p, i) => {
 			p.y += p.speed;
-			if (p.y > 0.6) p.y = -12; // Keep it below the floor
+			if (p.y > 0.6) p.y = -12;
 
-			if (refs.current[i]) {
-				refs.current[i].position.set(p.x, p.y, p.z);
+			const instance = instanceRefs.current[i];
+			if (instance) {
+				instance.position.set(p.x, p.y, p.z);
+
+				if (!instance.color.equals(engineColor)) {
+					instance.color.copy(engineColor);
+				}
 				const opacity = THREE.MathUtils.lerp(1, 0, (p.y + 12) / 12.6);
-				refs.current[i].fillOpacity = opacity;
+				instance.fillOpacity = opacity;
 			}
 		});
 	});
@@ -49,11 +42,12 @@ export default function BinaryEngine({ count = 500, theme }) {
 		<group>
 			{particles.map((p, i) => (
 				<Text
-					key={`${count}-${i}`}
-					ref={(el) => (refs.current[i] = el)}
+					key={i}
+					ref={(el) => (instanceRefs.current[i] = el)}
+					position={[p.x, p.y, p.z]}
 					fontSize={0.35}
-					color={engineColor} // Synced with base
-					toneMapped={false} // Crucial for the glow
+					color={engineColor}
+					toneMapped={false}
 					transparent
 				>
 					{p.char}
@@ -62,3 +56,5 @@ export default function BinaryEngine({ count = 500, theme }) {
 		</group>
 	);
 }
+
+export default BinaryEngine;
