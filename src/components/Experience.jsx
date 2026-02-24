@@ -1,10 +1,10 @@
-import { OrbitControls } from "@react-three/drei";
 import { EffectComposer, Bloom } from "@react-three/postprocessing";
 import Room from "./Room";
 import Lightings from "./Lightings";
 import Keyboard from "./Keyboard";
 import { themeConfig } from "./Theme";
 import BinaryEngine from "./BinaryEngine";
+import CameraManager from "./CameraManager"; // Import your new component
 import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 
@@ -15,19 +15,15 @@ function Experience({ isDarkMode }) {
 	useFrame((state) => {
 		const t = state.clock.getElapsedTime();
 		if (roomGroup.current) {
+			// Keep your floating animation!
 			roomGroup.current.position.y = Math.sin(t * 0.5) * 0.1;
 		}
 	});
 
 	return (
 		<>
-			<OrbitControls
-				makeDefault
-				minDistance={5}
-				maxDistance={18}
-				enablePan={false}
-				target={[0, 0, 0]}
-			/>
+			{/* Swapped OrbitControls for CameraManager */}
+			<CameraManager />
 
 			<Lightings theme={theme} />
 
