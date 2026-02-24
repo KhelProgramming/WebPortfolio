@@ -13,13 +13,15 @@ export default function CameraManager() {
 
 		// ✅ 1. SLOWER FREQUENCY
 		// Changing 0.3 to 0.03 makes the oscillation 10x slower.
-		const rotationProgress = (Math.sin(t * 0.3) + 1) / 2;
+		const rotationProgress = (Math.sin(t * 0.075) + 1) / 2;
 
-		// ✅ 2. 45-DEGREE AMPLITUDE
-		// Math.PI / 4 is 45 degrees.
+		const leftLimit = THREE.MathUtils.degToRad(-30); // This replaces your PI / 256 or 1024
+		const rightLimit = THREE.MathUtils.degToRad(-60); // This is your right-most side (-Math.PI / 3)
+
+		// lerp(START_ANGLE, END_ANGLE, progress)
 		const targetAzimuth = THREE.MathUtils.lerp(
-			0,
-			-Math.PI / 4,
+			leftLimit,
+			rightLimit,
 			rotationProgress,
 		);
 
