@@ -19,6 +19,9 @@ function Room({ theme }) {
 				emissive: theme.lighting.stripLightColor,
 				emissiveIntensity: theme.colors.neonIntensity,
 				toneMapped: false,
+				polygonOffset: true,
+				polygonOffsetFactor: -1, // Negative pushes it towards the camera
+				polygonOffsetUnits: -1,
 			}),
 			houseFloor: new THREE.MeshStandardMaterial({
 				color: "#2F2215",
@@ -38,10 +41,16 @@ function Room({ theme }) {
 					child.material = materials.khelNeon;
 				} else if (childName.includes("strip_lights")) {
 					child.material = materials.blueStrip;
+					child.material.polygonOffset = true;
+					child.material.polygonOffsetFactor = -1; // Negative values pull it toward the camera
+					child.material.polygonOffsetUnits = -1;
 				} else if (childName.includes("house_floor")) {
 					child.material = materials.houseFloor;
 				} else if (childName.includes("monitor_screen")) {
 					child.material.emissiveIntensity = 0.4;
+					child.material.polygonOffset = true;
+					child.material.polygonOffsetFactor = -1; // Negative values pull it toward the camera
+					child.material.polygonOffsetUnits = -1;
 				}
 			}
 		});
