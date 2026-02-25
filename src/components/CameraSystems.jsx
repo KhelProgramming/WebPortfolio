@@ -3,12 +3,10 @@ import { useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 
-// We now just have one Master Camera to rule them all!
 export function MasterCameraSystem({ isZoomed, onIntroFinish }) {
 	const motionRef = useRef(null);
 	const targetRef = useRef(null);
 
-	// Track if we are currently flying the intro
 	const [introPlaying, setIntroPlaying] = useState(true);
 
 	const UNIFIED_PATH = useMemo(
@@ -56,7 +54,6 @@ export function MasterCameraSystem({ isZoomed, onIntroFinish }) {
 			);
 		}
 
-		// --- 2. HANDLE THE FOCUS ---
 		if (currentMotion <= 0.5) {
 			// During the intro, just stare peacefully at the desk center
 			targetRef.current.position.set(0, 3, 0);
@@ -88,7 +85,6 @@ export function MasterCameraSystem({ isZoomed, onIntroFinish }) {
 
 	return (
 		<>
-			{/* Initialize the target exactly at the desk center to prevent frame-1 glitches */}
 			<mesh
 				ref={targetRef}
 				position={[0, 3, 0]}
@@ -105,9 +101,8 @@ export function MasterCameraSystem({ isZoomed, onIntroFinish }) {
 				damping={0}
 				focusDamping={0}
 				loop={false}
-				debug={false} // Keep this on so you can see the beautifully stitched double-track!
+				debug={false}
 			/>
 		</>
 	);
 }
-
