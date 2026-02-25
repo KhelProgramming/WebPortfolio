@@ -1,45 +1,39 @@
 import { EffectComposer, Bloom } from "@react-three/postprocessing";
 import Room from "./Room";
 import Lightings from "./Lightings";
+import IntroCinematics from "./IntroCinematics";
+import BinaryEngine from "./BinaryEngine";
 import Keyboard from "./Keyboard";
 import { themeConfig } from "./Theme";
-import BinaryEngine from "./BinaryEngine";
-import CameraManager from "./CameraManager"; // Import your new component
 import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 
 function Experience({ isDarkMode }) {
 	const theme = isDarkMode ? themeConfig.night : themeConfig.day;
-	const roomGroup = useRef();
+	const RoomGroup = useRef();
 
 	useFrame((state) => {
 		const t = state.clock.getElapsedTime();
-		if (roomGroup.current) {
-			// Keep your floating animation!
-			roomGroup.current.position.y = Math.sin(t * 0.5) * 0.1;
+		if (RoomGroup.current) {
+			RoomGroup.current.position.y = Math.sin(t) * 0.1;
 		}
 	});
 
 	return (
 		<>
-			{/* Swapped OrbitControls for CameraManager */}
-			<CameraManager />
-
 			<Lightings theme={theme} />
+			<IntroCinematics />
 
 			<group
-				ref={roomGroup}
+				ref={RoomGroup}
 				position={[0, 0, 0]}
 			>
 				<Room theme={theme} />
-				<Keyboard />
-				<BinaryEngine
-					count={50}
-					theme={theme}
-				/>
+				<BinaryEngine theme={theme} />
+				<Keyboard theme={theme} />
 			</group>
 
-			<EffectComposer disableNormalPass>
+			<EffectComposer>
 				<Bloom
 					luminanceThreshold={theme.bloom.luminanceThreshold}
 					intensity={theme.bloom.intensity}
