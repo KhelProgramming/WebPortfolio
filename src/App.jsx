@@ -1,6 +1,5 @@
 import { Canvas } from "@react-three/fiber";
 import { useEffect, useState } from "react";
-import Switch from "react-switch";
 import Experience from "./components/Experience";
 import "./App.scss";
 
@@ -39,31 +38,26 @@ function App() {
 
 	return (
 		<div className="app-container">
-			<nav className="button-container">
+			<nav className="scene-controls" aria-label="Scene controls">
 				{(view === "desk" || view === "monitor") && (
-					<button type="button" className="camera-back" onClick={back}>
+					<button type="button" className="scene-button camera-back" onClick={back}>
 						{view === "monitor" ? "Back to desk" : "Back to room"}
 					</button>
 				)}
-				<Switch
+				<button
+					type="button"
+					className="scene-button theme-switch"
+					role="switch"
 					aria-label="Night mode"
-					onChange={setDarkMode}
-					checked={isDarkMode}
-					offColor="#87CEEB"
-					onColor="#2c3e50"
-					height={50}
-					width={100}
-					handleDiameter={46}
-					checkedIcon={<div className="button-icon">🌙</div>}
-					uncheckedIcon={<div className="button-icon">☀️</div>}
-				/>
-			</nav>
-			<main className="main-container" data-view={view} onClick={toggleDeskView}>
-				<Canvas
-					camera={CAMERA}
-					dpr={PIXEL_RATIO}
-					frameloop="demand"
+					aria-checked={isDarkMode}
+					onClick={() => setDarkMode((current) => !current)}
 				>
+					<span className="theme-indicator" aria-hidden="true" />
+					{isDarkMode ? "Night" : "Day"}
+				</button>
+			</nav>
+			<main className="main-container" onClick={toggleDeskView}>
+				<Canvas camera={CAMERA} dpr={PIXEL_RATIO} frameloop="demand">
 					<Experience
 						isDarkMode={isDarkMode}
 						view={view}
