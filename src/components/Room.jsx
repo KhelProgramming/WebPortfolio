@@ -1,10 +1,7 @@
-import { useGLTF } from "@react-three/drei";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 
-function Room({ theme }) {
-	const { nodes } = useGLTF("../../public/models/Portfolio15.glb");
-
+function Room({ theme, nodes }) {
 	// Memoize materials so they aren't recreated on every frame
 	const materials = useMemo(
 		() => ({
@@ -46,11 +43,9 @@ function Room({ theme }) {
 					child.material.polygonOffsetUnits = -1;
 				} else if (childName.includes("house_floor")) {
 					child.material = materials.houseFloor;
-				} else if (childName.includes("monitor_screen")) {
-					child.material.emissiveIntensity = 0.4;
-					child.material.polygonOffset = true;
-					child.material.polygonOffsetFactor = -1; // Negative values pull it toward the camera
-					child.material.polygonOffsetUnits = -1;
+				} else if (childName === "monitor_screen") {
+					child.material.color.set("#171511");
+					child.material.emissiveIntensity = 0;
 				}
 			}
 		});
