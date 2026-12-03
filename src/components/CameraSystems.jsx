@@ -1,108 +1,159 @@
-import { MotionPathControls } from "@react-three/drei";
-import { useMemo, useRef, useState } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useEffect, useRef } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 
-export function MasterCameraSystem({ isZoomed, onIntroFinish }) {
-	const motionRef = useRef(null);
-	const targetRef = useRef(null);
+export const MONITOR_WIDTH_FRACTION = 0.87;
+export const MONITOR_HEIGHT_FRACTION = 0.86;
 
-	const [introPlaying, setIntroPlaying] = useState(true);
+const INTRO_END = 0.5;
+const INTRO_SPEED = 0.15;
+const PATH_SAMPLES = 512;
+const ROOM_FOCUS = new THREE.Vector3(0, 3, 0);
+const WIDE_POSITION = new THREE.Vector3(-19, 7, 15);
 
-	const UNIFIED_PATH = useMemo(
-		() => [
-			// 🎢 CURVE 1: The Intro (Runs from 0.0 to 0.5)
-			new THREE.CubicBezierCurve3(
-				new THREE.Vector3(10, 15, 10), // Sky Spawn
-				new THREE.Vector3(5, 10, 15),
-				new THREE.Vector3(0, 5, 15),
-				new THREE.Vector3(-19, 7, 15), // Wide View (The Midpoint)
-			),
-			// 🎢 CURVE 2: The Zoom (Runs from 0.5 to 1.0)
-			new THREE.CubicBezierCurve3(
-				new THREE.Vector3(-19, 7, 15), // MUST exactly match the point above!
-				new THREE.Vector3(-10, 8, 10),
-				new THREE.Vector3(-5, 4, 5),
-				new THREE.Vector3(0.25, 4.5, 0.5), // The Camera Stand (Monitor View)
-			),
-		],
-		[],
-	);
+// Use the same combined path and normalized offsets as the original camera.
+const path = new THREE.CurvePath();
+path.add(new THREE.CubicBezierCurve3(
+	new THREE.Vector3(10, 15, 10),
+	new THREE.Vector3(5, 10, 15),
+	new THREE.Vector3(0, 5, 15),
+	WIDE_POSITION,
+));
+path.add(new THREE.CubicBezierCurve3(
+	WIDE_POSITION,
+	new THREE.Vector3(-10, 8, 10),
+	new THREE.Vector3(-5, 4, 5),
+	new THREE.Vector3(0.25, 4.5, 0.5),
+));
+const cameraPoints = Array.from({ length: PATH_SAMPLES + 1 }, (_, index) => path.getPointAt(index / PATH_SAMPLES));
 
-	useFrame((state, delta) => {
-		if (!motionRef.current || !targetRef.current) return;
+function easeTo(value, target, speed, delta) {
+	const next = THREE.MathUtils.damp(value, target, speed, delta);
+	return Math.abs(next - target) < 0.0001 ? target : next;
+}
 
-		const currentMotion = motionRef.current.motion.current;
-		if (introPlaying) {
-			if (currentMotion < 0.5) {
-				motionRef.current.motion.current = Math.min(
-					currentMotion + delta * 0.15,
-					0.5,
-				);
-			} else {
-				setIntroPlaying(false);
-				if (onIntroFinish) onIntroFinish();
-			}
-		} else {
-			const targetOffset = isZoomed ? 1.0 : 0.5;
-			const transitionSpeed = isZoomed ? 4 : 1.0;
-			motionRef.current.motion.current = THREE.MathUtils.damp(
-				currentMotion,
-				targetOffset,
-				transitionSpeed,
-				delta,
-			);
+export function MasterCameraSystem({ view, screen, deskReadyRef, onIntroFinish }) {
+	const surface = useThree((state) => state.events.connected ?? state.gl.domElement.parentElement);
+	const getState = useThree((state) => state.get);
+	const invalidate = useThree((state) => state.invalidate);
+	const introOffset = useRef(null);
+	const deskProgress = useRef(0);
+	const monitorProgress = useRef(0);
+	const pointer = useRef(new THREE.Vector2());
+	const pan = useRef(new THREE.Vector2());
+	const position = useRef(new THREE.Vector3());
+	const focus = useRef(new THREE.Vector3());
+	const deskFocus = useRef(new THREE.Vector3());
+	const monitorPosition = useRef(new THREE.Vector3());
+	const reducedMotion = useRef(false);
+
+	useEffect(() => {
+		const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+		const update = () => {
+			reducedMotion.current = preference.matches;
+			invalidate();
+		};
+
+		update();
+		preference.addEventListener("change", update);
+		return () => preference.removeEventListener("change", update);
+	}, [invalidate]);
+
+	useEffect(() => {
+		if (view !== "desk") {
+			pointer.current.set(0, 0);
+			return;
 		}
 
-		if (currentMotion <= 0.5) {
-			// During the intro, just stare peacefully at the desk center
-			targetRef.current.position.set(0, 3, 0);
+		const onMove = ({ pointerType, clientX, clientY }) => {
+			if (pointerType !== "mouse" || reducedMotion.current) return;
+			const bounds = getState().size;
+			if (!bounds.width || !bounds.height) return;
+
+			pointer.current.set(
+				THREE.MathUtils.clamp((clientX - bounds.left) / bounds.width * 2 - 1, -1, 1),
+				THREE.MathUtils.clamp((clientY - bounds.top) / bounds.height * 2 - 1, -1, 1),
+			);
+			invalidate();
+		};
+		const onLeave = () => {
+			pointer.current.set(0, 0);
+			invalidate();
+		};
+
+		surface.addEventListener("pointermove", onMove, { passive: true });
+		surface.addEventListener("pointerleave", onLeave, { passive: true });
+		return () => {
+			surface.removeEventListener("pointermove", onMove);
+			surface.removeEventListener("pointerleave", onLeave);
+		};
+	}, [view, surface, getState, invalidate]);
+
+	useFrame(({ camera }, delta) => {
+		// The first frame after loading or idling can have a large delta.
+		const step = Math.min(delta, 0.25);
+		const isIntro = view === "intro";
+		const animate = !reducedMotion.current;
+		let offset;
+
+		if (isIntro) {
+			introOffset.current = animate
+				? Math.min(INTRO_END, introOffset.current === null ? 0 : introOffset.current + Math.min(step, 0.1) * INTRO_SPEED)
+				: INTRO_END;
+			offset = introOffset.current;
 		} else {
-			// During the zoom, slide the focus to the monitor!
-			// We turn 0.5 -> 1.0 into a clean 0% to 100% percentage for the lerp
-			const zoomProgress = (currentMotion - 0.5) * 2;
+			const deskTarget = view === "room" ? 0 : 1;
+			const monitorTarget = view === "monitor" ? 1 : 0;
+			deskProgress.current = animate
+				? easeTo(deskProgress.current, deskTarget, deskTarget ? 4 : 1, step)
+				: deskTarget;
+			monitorProgress.current = animate
+				? easeTo(monitorProgress.current, monitorTarget, 7, step)
+				: monitorTarget;
 
-			const startFocus = { x: 0, y: 3, z: 0 }; // Desk Center
-			const endFocus = { x: 0.25, y: 4.15, z: -0.5 }; // Staring right at the screen
-
-			targetRef.current.position.x = THREE.MathUtils.lerp(
-				startFocus.x,
-				endFocus.x,
-				zoomProgress,
+			pan.current.set(
+				easeTo(pan.current.x, animate ? pointer.current.x : 0, 5, step),
+				easeTo(pan.current.y, animate ? pointer.current.y : 0, 5, step),
 			);
-			targetRef.current.position.y = THREE.MathUtils.lerp(
-				startFocus.y,
-				endFocus.y,
-				zoomProgress,
-			);
-			targetRef.current.position.z = THREE.MathUtils.lerp(
-				startFocus.z,
-				endFocus.z,
-				zoomProgress,
-			);
+			offset = INTRO_END + deskProgress.current * (1 - INTRO_END);
 		}
+
+		const sample = offset * PATH_SAMPLES;
+		const start = Math.floor(sample);
+		const end = Math.min(start + 1, PATH_SAMPLES);
+		position.current.lerpVectors(cameraPoints[start], cameraPoints[end], sample - start);
+
+		const desk = deskProgress.current;
+		const panWeight = THREE.MathUtils.smoothstep(desk, 0.65, 1);
+		position.current.x += pan.current.x * 0.16 * panWeight;
+		deskFocus.current.set(0.25 + pan.current.x * 0.21, 4.15 - pan.current.y * 0.065, -0.5);
+		focus.current.lerpVectors(ROOM_FOCUS, deskFocus.current, desk);
+
+		const monitor = monitorProgress.current;
+		if (monitor > 0) {
+			const visibleHeight = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / camera.zoom;
+			const distance = Math.max(
+				screen.width / (visibleHeight * camera.aspect * MONITOR_WIDTH_FRACTION),
+				screen.height / (visibleHeight * MONITOR_HEIGHT_FRACTION),
+			);
+
+			monitorPosition.current.copy(screen.center).addScaledVector(screen.normal, distance);
+			position.current.lerp(monitorPosition.current, monitor);
+			focus.current.lerp(screen.center, monitor);
+		}
+
+		camera.position.copy(position.current);
+		camera.lookAt(focus.current);
+
+		deskReadyRef.current = view === "desk" && desk > 0.99 && monitor < 0.01;
+		if (isIntro && offset === INTRO_END) onIntroFinish();
+
+		const moving = desk !== (view === "room" ? 0 : 1)
+			|| monitor !== (view === "monitor" ? 1 : 0)
+			|| (animate && !pan.current.equals(pointer.current));
+		const monitorSettled = view === "monitor" && monitor === 1;
+		if (isIntro || (view === "room" && animate) || (moving && !monitorSettled)) invalidate();
 	});
 
-	return (
-		<>
-			<mesh
-				ref={targetRef}
-				position={[0, 3, 0]}
-				visible={false}
-			>
-				<boxGeometry args={[0.2, 0.2, 0.2]} />
-				<meshBasicMaterial color="red" />
-			</mesh>
-
-			<MotionPathControls
-				ref={motionRef}
-				focus={targetRef}
-				curves={UNIFIED_PATH}
-				damping={0}
-				focusDamping={0}
-				loop={false}
-				debug={false}
-			/>
-		</>
-	);
+	return null;
 }
