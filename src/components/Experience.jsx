@@ -151,11 +151,11 @@ export default function Experience({ isDarkMode, view, onIntroFinish, onViewChan
 						)}
 					</div>
 				</Html>
-				<BinaryEngine theme={theme} />
+				<BinaryEngine theme={theme} active={isRoom || view === "intro"} />
 				<Keyboard theme={theme} />
 			</group>
 
-			<EffectComposer disableNormalPass>
+			<EffectComposer disableNormalPass multisampling={2}>
 				<Bloom
 					luminanceThreshold={theme.bloom.luminanceThreshold}
 					intensity={theme.bloom.intensity}
