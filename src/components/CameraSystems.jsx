@@ -8,6 +8,8 @@ export const MONITOR_HEIGHT_FRACTION = 0.86;
 const INTRO_END = 0.5;
 const INTRO_SPEED = 0.15;
 const PATH_SAMPLES = 512;
+const MONITOR_ENTER_SECONDS = 1.65;
+const MONITOR_EXIT_SECONDS = 1.25;
 const ROOM_FOCUS = new THREE.Vector3(0, 3, 0);
 const WIDE_POSITION = new THREE.Vector3(-19, 7, 15);
 
@@ -32,13 +34,35 @@ function easeTo(value, target, speed, delta) {
 	return Math.abs(next - target) < 0.0001 ? target : next;
 }
 
+function advanceMonitor(transition, target, animate, delta) {
+	if (!animate) {
+		transition.from = target;
+		transition.target = target;
+		transition.value = target;
+		return target;
+	}
+
+	if (target !== transition.target) {
+		transition.from = transition.value;
+		transition.target = target;
+		transition.elapsed = 0;
+		return transition.value;
+	}
+
+	const duration = target ? MONITOR_ENTER_SECONDS : MONITOR_EXIT_SECONDS;
+	transition.elapsed = Math.min(transition.elapsed + delta, duration);
+	const progress = THREE.MathUtils.smootherstep(transition.elapsed, 0, duration);
+	transition.value = THREE.MathUtils.lerp(transition.from, target, progress);
+	return transition.value;
+}
+
 export function MasterCameraSystem({ view, screen, deskReadyRef, onIntroFinish }) {
 	const surface = useThree((state) => state.events.connected ?? state.gl.domElement.parentElement);
 	const getState = useThree((state) => state.get);
 	const invalidate = useThree((state) => state.invalidate);
 	const introOffset = useRef(null);
 	const deskProgress = useRef(0);
-	const monitorProgress = useRef(0);
+	const monitorTransition = useRef({ from: 0, target: 0, value: 0, elapsed: 0 });
 	const pointer = useRef(new THREE.Vector2());
 	const pan = useRef(new THREE.Vector2());
 	const position = useRef(new THREE.Vector3());
@@ -46,6 +70,11 @@ export function MasterCameraSystem({ view, screen, deskReadyRef, onIntroFinish }
 	const deskFocus = useRef(new THREE.Vector3());
 	const monitorPosition = useRef(new THREE.Vector3());
 	const reducedMotion = useRef(false);
+
+	useEffect(() => {
+		// Changing view can leave all Three.js objects unchanged while the render loop is idle.
+		invalidate();
+	}, [view, invalidate]);
 
 	useEffect(() => {
 		const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -95,6 +124,7 @@ export function MasterCameraSystem({ view, screen, deskReadyRef, onIntroFinish }
 		const isIntro = view === "intro";
 		const animate = !reducedMotion.current;
 		let offset;
+		let monitor = 0;
 
 		if (isIntro) {
 			introOffset.current = animate
@@ -107,9 +137,7 @@ export function MasterCameraSystem({ view, screen, deskReadyRef, onIntroFinish }
 			deskProgress.current = animate
 				? easeTo(deskProgress.current, deskTarget, deskTarget ? 4 : 1, step)
 				: deskTarget;
-			monitorProgress.current = animate
-				? easeTo(monitorProgress.current, monitorTarget, 7, step)
-				: monitorTarget;
+			monitor = advanceMonitor(monitorTransition.current, monitorTarget, animate, step);
 
 			pan.current.set(
 				easeTo(pan.current.x, animate ? pointer.current.x : 0, 5, step),
@@ -129,7 +157,6 @@ export function MasterCameraSystem({ view, screen, deskReadyRef, onIntroFinish }
 		deskFocus.current.set(0.25 + pan.current.x * 0.21, 4.15 - pan.current.y * 0.065, -0.5);
 		focus.current.lerpVectors(ROOM_FOCUS, deskFocus.current, desk);
 
-		const monitor = monitorProgress.current;
 		if (monitor > 0) {
 			const visibleHeight = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / camera.zoom;
 			const distance = Math.max(
