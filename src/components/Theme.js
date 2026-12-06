@@ -3,15 +3,16 @@ export const themeConfig = {
 		id: "day",
 		lighting: {
 			sunIntensity: 1.65,
-			sunColor: "#fff0db",
-			ambientIntensity: 0.52,
-			envMapIntensity: 0.65,
+			sunColor: "#fff9f1",
+			ambientIntensity: 0.62,
+			envMapIntensity: 0.56,
 			deskLightIntensity: 1.25,
-			stripLightColor: "#6f4a31",
+			stripLightColor: "#b1815d",
+			stripLightIntensity: 0.28,
 			skyColor: "#789bb8",
 		},
 		colors: {
-			neonGlow: "#b45b48",
+			neonGlow: "#ceb08d",
 			neonIntensity: 0,
 		},
 		atmosphere: {
@@ -29,17 +30,18 @@ export const themeConfig = {
 	night: {
 		id: "night",
 		lighting: {
-			sunIntensity: 0.46,
-			sunColor: "#b0c3ff",
-			ambientIntensity: 0.23,
-			envMapIntensity: 0.3,
+			sunIntensity: 0.58,
+			sunColor: "#a9baff",
+			ambientIntensity: 0.26,
+			envMapIntensity: 0.23,
 			deskLightIntensity: 2.7,
-			stripLightColor: "#00A3FF",
+			stripLightColor: "#ffb96f",
+			stripLightIntensity: 2.1,
 			skyColor: "#10182a",
 		},
 		colors: {
-			neonGlow: "#ff2821",
-			neonIntensity: 4.5,
+			neonGlow: "#f3c28d",
+			neonIntensity: 0.48,
 		},
 		atmosphere: {
 			fogColor: "#141d31",
