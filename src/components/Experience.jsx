@@ -1,21 +1,20 @@
 import { EffectComposer, Bloom } from "@react-three/postprocessing";
-import { Html, useGLTF } from "@react-three/drei";
+import { useGLTF } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { CSS3DObject, CSS3DRenderer } from "three/addons/renderers/CSS3DRenderer.js";
 import { MasterCameraSystem, MONITOR_WIDTH_FRACTION, MONITOR_HEIGHT_FRACTION } from "./CameraSystems";
 import Room from "./Room";
 import Lightings from "./Lightings";
 import BinaryEngine from "./BinaryEngine";
-import Keyboard from "./Keyboard";
 import { themeConfig } from "./Theme";
 
-const MODEL_URL = `${import.meta.env.BASE_URL}models/Portfolio15.glb`;
-const MINIOS_URL = import.meta.env.VITE_MINIOS_URL || (
-	import.meta.env.DEV ? "http://localhost:5173/" : `${import.meta.env.BASE_URL}desktop/`
-);
+const MODEL_URL = `${import.meta.env.BASE_URL}models/WebPortfolioDesk.glb`;
 const MIN_DESKTOP_WIDTH = 900;
 const MAX_DESKTOP_WIDTH = 2048;
+
+useGLTF.preload(MODEL_URL, false);
 
 function getScreenDimensions(room, mesh) {
 	mesh.geometry.computeBoundingBox();
@@ -40,15 +39,15 @@ function getScreenDimensions(room, mesh) {
 	};
 }
 
-export default function Experience({ isDarkMode, view, onIntroFinish, onViewChange }) {
+export default function Experience({ isDarkMode, view, monitorElement, monitorLayer, deskReady, onSceneReady, onIntroFinish }) {
 	const theme = isDarkMode ? themeConfig.night : themeConfig.day;
 	const roomGroup = useRef(null);
-	const deskReadyRef = useRef(false);
-	const openedByHover = useRef(false);
-	const lastHoverPoint = useRef(null);
+	const screenAnchor = useRef(null);
+	const projection = useRef(null);
+	const firstPaint = useRef(null);
 	const { width: canvasWidth, height: canvasHeight } = useThree((state) => state.size);
-	const { nodes } = useGLTF(MODEL_URL);
-	const screen = useMemo(() => getScreenDimensions(nodes.Scene, nodes.Monitor_Screen), [nodes]);
+	const room = useGLTF(MODEL_URL, false);
+	const screen = useMemo(() => getScreenDimensions(room.scene, room.nodes.Monitor_Screen), [room]);
 	const screenPosition = useMemo(() => screen.center.clone().addScaledVector(screen.normal, 0.001), [screen]);
 	const aspect = screen.width / screen.height;
 	// Size the iframe for the close-up and reuse that layout throughout the camera movement.
@@ -60,13 +59,44 @@ export default function Experience({ isDarkMode, view, onIntroFinish, onViewChan
 	const desktopHeight = desktopWidth / aspect;
 
 	const isRoom = view === "room";
-	const isDesk = view === "desk";
-	const isMonitor = view === "monitor";
+
+	useLayoutEffect(() => {
+		const renderer = new CSS3DRenderer();
+		const scene = new THREE.Scene();
+		const display = new CSS3DObject(monitorElement);
+		display.matrixAutoUpdate = false;
+		scene.add(display);
+		monitorLayer.current.appendChild(renderer.domElement);
+		projection.current = { renderer, scene, display };
+
+		return () => {
+			display.removeFromParent();
+			renderer.domElement.remove();
+			projection.current = null;
+		};
+	}, [monitorElement, monitorLayer]);
+
+	useLayoutEffect(() => {
+		const { renderer, display } = projection.current;
+		renderer.setSize(canvasWidth, canvasHeight);
+		display.element.style.width = `${desktopWidth}px`;
+		display.element.style.height = `${desktopHeight}px`;
+	}, [canvasWidth, canvasHeight, desktopWidth, desktopHeight]);
+
+	useEffect(() => () => {
+		if (firstPaint.current !== null) window.cancelAnimationFrame(firstPaint.current);
+		firstPaint.current = null;
+	}, []);
 
 	useFrame(({ clock, invalidate }, delta) => {
+		if (view === "loading" && firstPaint.current === null) {
+			// Run after the composer has drawn the first frame.
+			firstPaint.current = window.requestAnimationFrame(onSceneReady);
+		}
+
 		const group = roomGroup.current;
 		if (!group) return;
-		if (isRoom || view === "intro") {
+		if (isDarkMode && (isRoom || view === "intro")) {
 			group.position.y = THREE.MathUtils.lerp(group.position.y, Math.sin(clock.elapsedTime) * 0.2, 0.05);
 		} else if (group.position.y !== 0) {
 			const y = THREE.MathUtils.damp(group.position.y, 0, 5, Math.min(delta, 0.25));
@@ -75,84 +105,29 @@ export default function Experience({ isDarkMode, view, onIntroFinish, onViewChan
 		}
 	}, -1);
 
-	function enterDesk() {
-		deskReadyRef.current = false;
-		lastHoverPoint.current = null;
-		onViewChange("desk");
-	}
-
-	function enterMonitor(isHover) {
-		openedByHover.current = isHover;
-		deskReadyRef.current = false;
-		onViewChange("monitor");
-	}
-
-	function handleScreenClick(event) {
-		if (isRoom) {
-			enterDesk();
-		} else if (event.nativeEvent.pointerType === "mouse" && event.detail > 0) {
-			onViewChange("room");
-		} else {
-			enterMonitor(false);
-		}
-	}
-
-	function handleScreenMove(event) {
-		if (event.pointerType !== "mouse") return;
-
-		const previous = lastHoverPoint.current;
-		lastHoverPoint.current = { x: event.clientX, y: event.clientY };
-		if (!deskReadyRef.current || (previous?.x === event.clientX && previous?.y === event.clientY)) return;
-		enterMonitor(true);
-	}
-
-	function handleScreenLeave(event) {
-		if (!isMonitor || !openedByHover.current || event.pointerType !== "mouse") return;
-
-		openedByHover.current = false;
-		lastHoverPoint.current = { x: event.clientX, y: event.clientY };
-		onViewChange("desk");
-	}
+	useFrame(({ camera }) => {
+		if (!projection.current || !screenAnchor.current) return;
+		const { renderer, scene, display } = projection.current;
+		screenAnchor.current.updateWorldMatrix(true, false);
+		display.matrix.copy(screenAnchor.current.matrixWorld);
+		display.matrixWorldNeedsUpdate = true;
+		renderer.render(scene, camera);
+	}, 0.5);
 
 	return (
 		<>
 			<Lightings theme={theme} />
-			<MasterCameraSystem view={view} screen={screen} deskReadyRef={deskReadyRef} onIntroFinish={onIntroFinish} />
+			<MasterCameraSystem view={view} screen={screen} deskReadyRef={deskReady} onIntroFinish={onIntroFinish} />
 
 			<group ref={roomGroup}>
-				<Room theme={theme} nodes={nodes} />
-				{/* Transformed Html uses distanceFactor / 400 world units per CSS pixel. */}
-				<Html
-					transform
+				<Room theme={theme} room={room} view={view} />
+				<group
+					ref={screenAnchor}
 					position={screenPosition}
 					quaternion={screen.orientation}
-					distanceFactor={400 * screen.width / desktopWidth}
-					pointerEvents={isRoom || isDesk || isMonitor ? "auto" : "none"}
-				>
-					<div
-						style={{ position: "relative", width: desktopWidth, height: desktopHeight, background: "#171511" }}
-						onPointerLeave={handleScreenLeave}
-					>
-						<iframe
-							src={MINIOS_URL}
-							title="MiniOs desktop"
-							tabIndex={isMonitor ? 0 : -1}
-							inert={!isMonitor}
-							style={{ display: "block", width: "100%", height: "100%", border: 0, pointerEvents: isMonitor ? "auto" : "none" }}
-						/>
-						{(isRoom || isDesk) && (
-							<button
-								type="button"
-								className="monitor-hit-area"
-								aria-label={isRoom ? "Zoom to desk" : "Focus monitor"}
-								onPointerMove={isDesk ? handleScreenMove : undefined}
-								onClick={handleScreenClick}
-							/>
-						)}
-					</div>
-				</Html>
-				<BinaryEngine theme={theme} active={isRoom || view === "intro"} />
-				<Keyboard theme={theme} />
+					scale={screen.width / desktopWidth}
+				/>
+				<BinaryEngine theme={theme} active={isRoom || view === "intro" || view === "loading"} />
 			</group>
 
 			<EffectComposer disableNormalPass multisampling={2}>
