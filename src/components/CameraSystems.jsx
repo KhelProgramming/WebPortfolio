@@ -25,7 +25,7 @@ path.add(new THREE.CubicBezierCurve3(
 	WIDE_POSITION,
 	new THREE.Vector3(-10, 8, 10),
 	new THREE.Vector3(-5, 4, 5),
-	new THREE.Vector3(0.25, 4.5, 0.5),
+	new THREE.Vector3(0.05, 4.95, 2.62),
 ));
 const cameraPoints = Array.from({ length: PATH_SAMPLES + 1 }, (_, index) => path.getPointAt(index / PATH_SAMPLES));
 
@@ -122,11 +122,14 @@ export function MasterCameraSystem({ view, screen, deskReadyRef, onIntroFinish }
 		// The first frame after loading or idling can have a large delta.
 		const step = Math.min(delta, 0.25);
 		const isIntro = view === "intro";
+		const isLoading = view === "loading";
 		const animate = !reducedMotion.current;
 		let offset;
 		let monitor = 0;
 
-		if (isIntro) {
+		if (isLoading) {
+			offset = animate ? 0 : INTRO_END;
+		} else if (isIntro) {
 			introOffset.current = animate
 				? Math.min(INTRO_END, introOffset.current === null ? 0 : introOffset.current + Math.min(step, 0.1) * INTRO_SPEED)
 				: INTRO_END;
@@ -154,7 +157,7 @@ export function MasterCameraSystem({ view, screen, deskReadyRef, onIntroFinish }
 		const desk = deskProgress.current;
 		const panWeight = THREE.MathUtils.smoothstep(desk, 0.65, 1);
 		position.current.x += pan.current.x * 0.16 * panWeight;
-		deskFocus.current.set(0.25 + pan.current.x * 0.21, 4.15 - pan.current.y * 0.065, -0.5);
+		deskFocus.current.set(0.05 + pan.current.x * 0.21, 3.96 - pan.current.y * 0.065, -0.5);
 		focus.current.lerpVectors(ROOM_FOCUS, deskFocus.current, desk);
 
 		if (monitor > 0) {
@@ -179,7 +182,7 @@ export function MasterCameraSystem({ view, screen, deskReadyRef, onIntroFinish }
 			|| monitor !== (view === "monitor" ? 1 : 0)
 			|| (animate && !pan.current.equals(pointer.current));
 		const monitorSettled = view === "monitor" && monitor === 1;
-		if (isIntro || (view === "room" && animate) || (moving && !monitorSettled)) invalidate();
+		if (!isLoading && (isIntro || (view === "room" && animate) || (moving && !monitorSettled))) invalidate();
 	});
 
 	return null;
