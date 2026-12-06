@@ -1,7 +1,8 @@
 import { Canvas } from "@react-three/fiber";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Experience from "./components/Experience";
+import useRoomSound from "./useRoomSound";
 import "./App.scss";
 
 const CAMERA = { fov: 45, near: 0.05, far: 500, position: [-10, 7, 10] };
@@ -14,6 +15,7 @@ const MINIOS_URL = import.meta.env.VITE_MINIOS_URL || (
 function App() {
 	const [isDarkMode, setDarkMode] = useState(false);
 	const [view, setView] = useState("intro");
+	const roomSound = useRoomSound(isDarkMode, view);
 	const [isSceneReady, setSceneReady] = useState(false);
 	const [isDesktopReady, setDesktopReady] = useState(false);
 	const [desktopWaitExpired, setDesktopWaitExpired] = useState(false);
@@ -46,14 +48,18 @@ function App() {
 		return () => window.clearTimeout(timeout);
 	}, [isSceneReady, isDesktopReady]);
 
-	function toggleDeskView(event) {
-		if (event.button !== 0 || event.target.closest("button")) return;
+	function handleRoomClick(event) {
+		if (event.button !== 0 || (!isRoom && !isDesk)) return;
+		event.stopPropagation();
+		if (isRoom) enterDesk();
+		else back();
+	}
 
-		setView((current) => {
-			if (current === "room") return "desk";
-			if (current === "desk") return "room";
-			return current;
-		});
+	function enterDesk() {
+		deskReady.current = false;
+		lastHoverPoint.current = null;
+		roomSound.play("chair");
+		setView("desk");
 	}
 
 	function back() {
@@ -67,14 +73,13 @@ function App() {
 	function enterMonitor(isHover) {
 		openedByHover.current = isHover;
 		deskReady.current = false;
+		roomSound.play("monitor");
 		setView("monitor");
 	}
 
 	function handleScreenClick(event) {
 		if (isRoom) {
-			deskReady.current = false;
-			lastHoverPoint.current = null;
-			setView("desk");
+			enterDesk();
 		} else if (event.nativeEvent.pointerType === "mouse" && event.detail > 0) {
 			setView("room");
 		} else {
@@ -90,12 +95,28 @@ function App() {
 		enterMonitor(true);
 	}
 
-	function handleScreenLeave(event) {
+	const handleScreenLeave = useCallback((event) => {
 		if (!isMonitor || !openedByHover.current || event.pointerType !== "mouse") return;
 		openedByHover.current = false;
 		lastHoverPoint.current = { x: event.clientX, y: event.clientY };
 		setView("desk");
-	}
+	}, [isMonitor]);
+
+	useLayoutEffect(() => {
+		if (!isMonitor || !openedByHover.current) return;
+
+		function handlePointerOutside(event) {
+			const { left, right, top, bottom } = monitorElement.getBoundingClientRect();
+			const { clientX, clientY } = event;
+			if (clientX < left || clientX > right || clientY < top || clientY > bottom) {
+				handleScreenLeave(event);
+			}
+		}
+
+		// The monitor hit area is removed during hover zoom, which can swallow pointerleave.
+		window.addEventListener("pointermove", handlePointerOutside, { passive: true });
+		return () => window.removeEventListener("pointermove", handlePointerOutside);
+	}, [handleScreenLeave, isMonitor, monitorElement]);
 
 	function handleDesktopLoad({ currentTarget }) {
 		// A same-origin desktop can also be validated directly after navigation.
@@ -113,27 +134,68 @@ function App() {
 	}, []);
 
 	return (
-		<div className="app-container">
-			<nav className="scene-controls" aria-label="Scene controls" hidden={isLoading}>
-				{(view === "desk" || view === "monitor") && (
-					<button type="button" className="scene-button camera-back" onClick={back}>
-						{view === "monitor" ? "Back to desk" : "Back to room"}
+		<div className="app-container" data-theme={isDarkMode ? "night" : "day"} data-view={cameraView}>
+			<nav className="journal-controls" aria-label="Room settings" hidden={isLoading}>
+				{(isDesk || isMonitor) && (
+					<button type="button" className="journal-control journal-control--back" onClick={back}>
+						{isMonitor ? "Back to desk" : "Back to room"}
 					</button>
 				)}
-				<button
-					type="button"
-					className="scene-button theme-switch"
-					role="switch"
-					aria-label="Night mode"
-					aria-checked={isDarkMode}
-					onClick={() => setDarkMode((current) => !current)}
-				>
-					<span className="theme-indicator" aria-hidden="true" />
-					{isDarkMode ? "Night" : "Day"}
-				</button>
+				<div className="journal-settings">
+					<button
+						type="button"
+						className="journal-control"
+						role="switch"
+						aria-label="Night mode"
+						aria-checked={isDarkMode}
+						onClick={() => {
+							roomSound.play("page");
+							setDarkMode((current) => !current);
+						}}
+					>
+						{isDarkMode ? "Daylight" : "After hours"}
+					</button>
+					{roomSound.isSupported && (
+						<button
+							type="button"
+							className="journal-control"
+							aria-label="Room audio"
+							aria-pressed={roomSound.isEnabled}
+							onClick={roomSound.toggle}
+						>
+							{roomSound.isEnabled ? "Room audio on" : "Room audio off"}
+						</button>
+					)}
+				</div>
 			</nav>
-			<main className="main-container" aria-busy={isLoading} onClick={toggleDeskView}>
-				<Canvas camera={CAMERA} dpr={PIXEL_RATIO} frameloop="demand">
+			{(isRoom || cameraView === "intro") && (
+				<header className="journal-title">
+					<p className="journal-title__name">Michael Rey Belga</p>
+					<h1>Between deadlines</h1>
+					<p className="journal-title__details">Computer Science student<br />Software &amp; computer vision</p>
+				</header>
+			)}
+			{(isRoom || isDesk) && (
+				<aside className="journal-note" aria-live="polite">
+					<div className="journal-note__entry" key={`${cameraView}-${isDarkMode}`}>
+						<p className="journal-note__line">
+							{isDesk ? "My cat sleeps through all of it." : isDarkMode
+								? "After hours, I can follow an idea a little further."
+								: "There’s a deadline on the board and a little daylight left."}
+						</p>
+						<p className="journal-note__guide" id="room-guide">
+							<span className="journal-hint--pointer">
+								{isDesk ? "Hover over the monitor to look closer." : "Click the room to take a seat."}
+							</span>
+							<span className="journal-hint--touch">
+								{isDesk ? "Tap the monitor to look closer." : "Tap the room to take a seat."}
+							</span>
+						</p>
+					</div>
+				</aside>
+			)}
+			<main className="main-container" aria-busy={isLoading} aria-describedby={isRoom || isDesk ? "room-guide" : undefined}>
+				<Canvas camera={CAMERA} dpr={PIXEL_RATIO} frameloop="demand" shadows="percentage">
 					<Suspense fallback={null}>
 						<Experience
 							isDarkMode={isDarkMode}
@@ -143,6 +205,7 @@ function App() {
 							deskReady={deskReady}
 							onSceneReady={() => setSceneReady(true)}
 							onIntroFinish={() => setView("room")}
+							onRoomClick={handleRoomClick}
 						/>
 					</Suspense>
 				</Canvas>
@@ -171,7 +234,7 @@ function App() {
 						{isMonitor && desktopWaitExpired && !isDesktopReady && (
 							<div className="monitor-fallback" role="status">
 								<p>MiniOs is taking longer than expected.</p>
-								<a className="scene-button" href={MINIOS_URL} target="_blank" rel="noreferrer">Open MiniOs</a>
+								<a className="journal-control" href={MINIOS_URL} target="_blank" rel="noreferrer">Open MiniOs</a>
 							</div>
 						)}
 					</div>,
