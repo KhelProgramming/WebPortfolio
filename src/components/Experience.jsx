@@ -10,7 +10,7 @@ import Lightings from "./Lightings";
 import BinaryEngine from "./BinaryEngine";
 import { themeConfig } from "./Theme";
 
-const MODEL_URL = `${import.meta.env.BASE_URL}models/WebPortfolioDesk.glb`;
+const MODEL_URL = `${import.meta.env.BASE_URL}models/WebPortfolioDesk4.glb`;
 const MIN_DESKTOP_WIDTH = 900;
 const MAX_DESKTOP_WIDTH = 2048;
 
@@ -39,9 +39,12 @@ function getScreenDimensions(room, mesh) {
 	};
 }
 
-export default function Experience({ isDarkMode, view, monitorElement, monitorLayer, deskReady, onSceneReady, onIntroFinish }) {
+export default function Experience({ isDarkMode, view, monitorElement, monitorLayer, deskReady, onSceneReady, onIntroFinish, onRoomClick }) {
 	const theme = isDarkMode ? themeConfig.night : themeConfig.day;
 	const roomGroup = useRef(null);
+	const floatPhase = useRef(0);
+	const motion = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)"), []);
+	const chairProgressRef = useRef(0);
 	const screenAnchor = useRef(null);
 	const projection = useRef(null);
 	const firstPaint = useRef(null);
@@ -88,7 +91,7 @@ export default function Experience({ isDarkMode, view, monitorElement, monitorLa
 		firstPaint.current = null;
 	}, []);
 
-	useFrame(({ clock, invalidate }, delta) => {
+	useFrame(({ invalidate }, delta) => {
 		if (view === "loading" && firstPaint.current === null) {
 			// Run after the composer has drawn the first frame.
 			firstPaint.current = window.requestAnimationFrame(onSceneReady);
@@ -96,13 +99,13 @@ export default function Experience({ isDarkMode, view, monitorElement, monitorLa
 
 		const group = roomGroup.current;
 		if (!group) return;
-		if (isDarkMode && (isRoom || view === "intro")) {
-			group.position.y = THREE.MathUtils.lerp(group.position.y, Math.sin(clock.elapsedTime) * 0.2, 0.05);
-		} else if (group.position.y !== 0) {
-			const y = THREE.MathUtils.damp(group.position.y, 0, 5, Math.min(delta, 0.25));
-			group.position.y = Math.abs(y) < 0.0001 ? 0 : y;
-			if (group.position.y !== 0) invalidate();
-		}
+		const floating = !motion.matches && (isRoom || view === "intro");
+		const step = Math.min(delta, 0.1);
+		if (floating) floatPhase.current += step * (isDarkMode ? 1 : 0.68);
+		const target = floating ? Math.sin(floatPhase.current) * (isDarkMode ? 0.24 : 0.12) : 0;
+		const next = THREE.MathUtils.damp(group.position.y, target, floating ? 3 : 6, step);
+		group.position.y = motion.matches || Math.abs(next - target) < 0.0001 ? target : next;
+		if (floating || group.position.y !== target) invalidate();
 	}, -1);
 
 	useFrame(({ camera }) => {
@@ -116,11 +119,17 @@ export default function Experience({ isDarkMode, view, monitorElement, monitorLa
 
 	return (
 		<>
-			<Lightings theme={theme} />
-			<MasterCameraSystem view={view} screen={screen} deskReadyRef={deskReady} onIntroFinish={onIntroFinish} />
+			<Lightings theme={theme} chairProgressRef={chairProgressRef} roomGroup={roomGroup} />
+			<MasterCameraSystem
+				view={view}
+				screen={screen}
+				deskReadyRef={deskReady}
+				chairProgressRef={chairProgressRef}
+				onIntroFinish={onIntroFinish}
+			/>
 
-			<group ref={roomGroup}>
-				<Room theme={theme} room={room} view={view} />
+			<group ref={roomGroup} onClick={onRoomClick}>
+				<Room theme={theme} room={room} view={view} chairProgressRef={chairProgressRef} />
 				<group
 					ref={screenAnchor}
 					position={screenPosition}
