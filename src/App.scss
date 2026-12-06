@@ -1,8 +1,21 @@
 .app-container {
+  --journal-gutter: clamp(1rem, 5vw, 5rem);
+  --journal-ink: #271e1a;
+  --journal-muted: #4c382d;
+  --journal-rule: #79533f;
+  --journal-serif: Georgia, "Palatino Linotype", serif;
   position: relative;
   height: 100dvh;
   background: #101727;
   overflow: hidden;
+}
+
+.app-container[data-theme="night"],
+.app-container[data-view="desk"],
+.app-container[data-view="monitor"] {
+  --journal-ink: #fff1de;
+  --journal-muted: #e2ceb6;
+  --journal-rule: #dea981;
 }
 
 .main-container {
@@ -11,53 +24,253 @@
   isolation: isolate;
 }
 
-.scene-controls {
+.journal-controls {
   position: absolute;
   z-index: 2;
-  top: max(0.75rem, env(safe-area-inset-top));
-  right: max(0.75rem, env(safe-area-inset-right));
-  left: max(0.75rem, env(safe-area-inset-left));
+  top: max(1rem, env(safe-area-inset-top));
+  right: max(var(--journal-gutter), env(safe-area-inset-right));
+  left: max(var(--journal-gutter), env(safe-area-inset-left));
   display: flex;
   align-items: center;
   gap: 0.5rem;
   pointer-events: none;
 }
 
-.scene-button {
+.journal-controls[hidden] {
+  display: none;
+}
+
+.journal-settings {
+  display: flex;
+  gap: clamp(0.8rem, 2vw, 1.65rem);
+  margin-left: auto;
+}
+
+.journal-control {
   display: inline-flex;
-  min-height: 2.5rem;
   align-items: center;
-  justify-content: center;
-  gap: 0.55rem;
-  padding: 0.4rem 0.8rem;
-  border: 1px solid #c6b79950;
-  border-radius: 0.65rem;
-  background: #15191ff0;
-  color: #f8eddf;
-  font-size: 0.8125rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--journal-ink);
+  font-size: 0.78rem;
   font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--journal-rule);
+  text-underline-offset: 0.28em;
   cursor: pointer;
   pointer-events: auto;
 }
 
-.scene-button:hover {
-  background: #292d35;
+.journal-control:hover {
+  text-decoration-thickness: 2px;
 }
 
-.theme-switch {
-  min-width: 5.25rem;
-  margin-left: auto;
+.journal-control--back::before {
+  content: "‹";
+  margin-right: 0.42em;
+  font-family: var(--journal-serif);
+  font-size: 1.3em;
 }
 
-.theme-indicator {
+.journal-title,
+.journal-note {
+  position: absolute;
+  z-index: 2;
+  left: max(var(--journal-gutter), env(safe-area-inset-left));
+  color: var(--journal-ink);
+  pointer-events: none;
+}
+
+.journal-title {
+  top: max(clamp(4.5rem, 11vh, 7rem), env(safe-area-inset-top));
+  right: var(--journal-gutter);
+}
+
+.journal-title p,
+.journal-note p {
+  margin: 0;
+}
+
+.journal-title__name {
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.journal-title h1 {
+  max-width: 11ch;
+  margin: 0.36em 0 0.25em;
+  font-family: var(--journal-serif);
+  font-size: clamp(2.4rem, 5vw, 5.15rem);
+  font-weight: 400;
+  letter-spacing: -0.06em;
+  line-height: 0.95;
+}
+
+.journal-title__details {
+  color: var(--journal-muted);
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+.journal-note {
+  bottom: max(clamp(1.25rem, 4.5vh, 3.2rem), env(safe-area-inset-bottom));
+  right: var(--journal-gutter);
+}
+
+.journal-note__entry {
+  position: relative;
+  max-width: 31ch;
+  padding-left: 0.85rem;
+  border-left: 1px solid var(--journal-rule);
+  animation: journal-enter 240ms ease-out both;
+}
+
+.journal-note__line {
+  font-family: var(--journal-serif);
+  font-size: clamp(1.02rem, 1.45vw, 1.3rem);
+  font-style: italic;
+  line-height: 1.25;
+}
+
+.journal-note .journal-note__guide {
+  margin-top: 0.44rem;
+  color: var(--journal-muted);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.journal-hint--touch {
+  display: none;
+}
+
+.app-container[data-view="desk"] .journal-note__entry::before {
+  position: absolute;
+  z-index: -1;
+  inset: -1rem -2rem -1rem -1.25rem;
+  background: radial-gradient(ellipse at 38% 52%, #171311e8, transparent 72%);
+  content: "";
+}
+
+.app-container[data-view="desk"] .journal-control,
+.app-container[data-view="monitor"] .journal-control {
+  text-shadow: 0 1px 3px #181211, 0 0 9px #181211;
+}
+
+@keyframes journal-enter {
+  from { opacity: 0; transform: translateY(0.22rem); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .journal-hint--pointer { display: none; }
+  .journal-hint--touch { display: inline; }
+}
+
+@media (max-width: 640px) {
+  .journal-title h1 {
+    max-width: none;
+    font-size: clamp(2.16rem, 8vw, 3.15rem);
+  }
+}
+
+.scene-loader {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  background: #101727;
+  color: #f8eddf;
+  transition: opacity 320ms ease, visibility 320ms;
+}
+
+.scene-loader[data-ready="true"] {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.scene-loader__status {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.scene-loader__light {
   width: 0.65rem;
   height: 0.65rem;
   border-radius: 50%;
   background: #f6bf72;
+  animation: loading-pulse 1.4s ease-in-out infinite alternate;
 }
 
-.theme-switch[aria-checked="true"] .theme-indicator {
-  background: #a6bafa;
+.scene-loader[data-ready="true"] .scene-loader__light {
+  animation: none;
+}
+
+@keyframes loading-pulse {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene-loader {
+    transition: none;
+  }
+
+  .scene-loader__light {
+    animation: none;
+  }
+
+  .journal-note__entry {
+    animation: none;
+  }
+}
+
+.monitor-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.monitor-screen {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #171511;
+  backface-visibility: hidden;
+}
+
+.monitor-screen iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.monitor-screen iframe[data-ready="true"] {
+  visibility: visible;
+}
+
+.monitor-screen iframe[data-ready="true"][data-interactive="true"] {
+  pointer-events: auto;
+}
+
+.monitor-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  color: #f8eddf;
 }
 
 .monitor-hit-area {
