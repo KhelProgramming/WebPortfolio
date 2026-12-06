@@ -48,7 +48,7 @@ function Lightings({ theme }) {
 			<Stars ref={stars} radius={100} depth={60} count={STAR_COUNT} factor={4} saturation={0} fade speed={0.35} />
 
 			<directionalLight position={[-5, 9, 6]} intensity={lighting.sunIntensity} color={lighting.sunColor} />
-			<hemisphereLight intensity={lighting.ambientIntensity} color="#f4f7ff" groundColor="#766857" />
+			<hemisphereLight intensity={lighting.ambientIntensity} color="#f4f7ff" groundColor="#757b85" />
 			<pointLight
 				position={[0.25, 4.7, -1.58]}
 				intensity={lighting.deskLightIntensity}
@@ -56,6 +56,7 @@ function Lightings({ theme }) {
 				distance={6}
 				decay={2}
 			/>
+			<pointLight position={[2.03, 4.98, 1.18]} intensity={isNight ? 0.95 : 0} color="#ffc28c" distance={1.7} />
 			<pointLight position={[0, -5, 0]} intensity={isNight ? 11 : 0} color={lighting.stripLightColor} distance={26} />
 		</>
 	);
