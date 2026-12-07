@@ -13,6 +13,7 @@ import { themeConfig } from "./Theme";
 const MODEL_URL = `${import.meta.env.BASE_URL}models/WebPortfolioDesk4.glb`;
 const MIN_DESKTOP_WIDTH = 900;
 const MAX_DESKTOP_WIDTH = 2048;
+const TWILIGHT_SECONDS = 2.4;
 
 useGLTF.preload(MODEL_URL, false);
 
@@ -39,9 +40,20 @@ function getScreenDimensions(room, mesh) {
 	};
 }
 
-export default function Experience({ isDarkMode, view, monitorElement, monitorLayer, deskReady, onSceneReady, onIntroFinish, onRoomClick }) {
-	const theme = isDarkMode ? themeConfig.night : themeConfig.day;
+export default function Experience({
+	isDarkMode,
+	view,
+	monitorElement,
+	monitorLayer,
+	deskReady,
+	onSceneReady,
+	onIntroFinish,
+	onRoomClick,
+}) {
 	const roomGroup = useRef(null);
+	const twilight = useRef(isDarkMode ? 1 : 0);
+	const nightMix = useRef(isDarkMode ? 1 : 0);
+	const bloom = useRef(null);
 	const floatPhase = useRef(0);
 	const motion = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)"), []);
 	const chairProgressRef = useRef(0);
@@ -51,16 +63,23 @@ export default function Experience({ isDarkMode, view, monitorElement, monitorLa
 	const { width: canvasWidth, height: canvasHeight } = useThree((state) => state.size);
 	const room = useGLTF(MODEL_URL, false);
 	const screen = useMemo(() => getScreenDimensions(room.scene, room.nodes.Monitor_Screen), [room]);
-	const screenPosition = useMemo(() => screen.center.clone().addScaledVector(screen.normal, 0.001), [screen]);
+	const screenPosition = useMemo(
+		() => screen.center.clone().addScaledVector(screen.normal, 0.001),
+		[screen],
+	);
 	const aspect = screen.width / screen.height;
+
 	// Size the iframe for the close-up and reuse that layout throughout the camera movement.
 	const projectedWidth = Math.min(
 		canvasWidth * MONITOR_WIDTH_FRACTION,
 		canvasHeight * MONITOR_HEIGHT_FRACTION * aspect,
 	);
-	const desktopWidth = THREE.MathUtils.clamp(Math.round(projectedWidth), MIN_DESKTOP_WIDTH, MAX_DESKTOP_WIDTH);
+	const desktopWidth = THREE.MathUtils.clamp(
+		Math.round(projectedWidth),
+		MIN_DESKTOP_WIDTH,
+		MAX_DESKTOP_WIDTH,
+	);
 	const desktopHeight = desktopWidth / aspect;
-
 	const isRoom = view === "room";
 
 	useLayoutEffect(() => {
@@ -97,20 +116,55 @@ export default function Experience({ isDarkMode, view, monitorElement, monitorLa
 			firstPaint.current = window.requestAnimationFrame(onSceneReady);
 		}
 
+		const step = Math.min(delta, 0.1);
+		const targetNight = isDarkMode ? 1 : 0;
+
+		if (twilight.current !== targetNight) {
+			const remaining = targetNight - twilight.current;
+			const increment = step / TWILIGHT_SECONDS;
+			twilight.current = motion.matches || Math.abs(remaining) <= increment
+				? targetNight
+				: twilight.current + Math.sign(remaining) * increment;
+
+			nightMix.current = THREE.MathUtils.smoothstep(twilight.current, 0, 1);
+
+			if (bloom.current) {
+				const { day, night } = themeConfig;
+				bloom.current.intensity = THREE.MathUtils.lerp(
+					day.bloom.intensity,
+					night.bloom.intensity,
+					nightMix.current,
+				);
+				bloom.current.luminanceMaterial.threshold = THREE.MathUtils.lerp(
+					day.bloom.luminanceThreshold,
+					night.bloom.luminanceThreshold,
+					nightMix.current,
+				);
+			}
+
+			if (twilight.current !== targetNight) invalidate();
+		}
+
 		const group = roomGroup.current;
 		if (!group) return;
+
 		const floating = !motion.matches && (isRoom || view === "intro");
-		const step = Math.min(delta, 0.1);
-		if (floating) floatPhase.current += step * (isDarkMode ? 1 : 0.68);
-		const target = floating ? Math.sin(floatPhase.current) * (isDarkMode ? 0.24 : 0.12) : 0;
+		const mix = nightMix.current;
+		if (floating) floatPhase.current += step * THREE.MathUtils.lerp(0.68, 1, mix);
+
+		const target = floating
+			? Math.sin(floatPhase.current) * THREE.MathUtils.lerp(0.12, 0.24, mix)
+			: 0;
 		const next = THREE.MathUtils.damp(group.position.y, target, floating ? 3 : 6, step);
 		group.position.y = motion.matches || Math.abs(next - target) < 0.0001 ? target : next;
+
 		if (floating || group.position.y !== target) invalidate();
-	}, -1);
+	}, -2);
 
 	useFrame(({ camera }) => {
 		if (!projection.current || !screenAnchor.current) return;
 		const { renderer, scene, display } = projection.current;
+
 		screenAnchor.current.updateWorldMatrix(true, false);
 		display.matrix.copy(screenAnchor.current.matrixWorld);
 		display.matrixWorldNeedsUpdate = true;
@@ -119,7 +173,11 @@ export default function Experience({ isDarkMode, view, monitorElement, monitorLa
 
 	return (
 		<>
-			<Lightings theme={theme} chairProgressRef={chairProgressRef} roomGroup={roomGroup} />
+			<Lightings
+				nightMix={nightMix}
+				chairProgressRef={chairProgressRef}
+				roomGroup={roomGroup}
+			/>
 			<MasterCameraSystem
 				view={view}
 				screen={screen}
@@ -129,20 +187,21 @@ export default function Experience({ isDarkMode, view, monitorElement, monitorLa
 			/>
 
 			<group ref={roomGroup} onClick={onRoomClick}>
-				<Room theme={theme} room={room} view={view} chairProgressRef={chairProgressRef} />
+				<Room nightMix={nightMix} room={room} view={view} chairProgressRef={chairProgressRef} />
 				<group
 					ref={screenAnchor}
 					position={screenPosition}
 					quaternion={screen.orientation}
 					scale={screen.width / desktopWidth}
 				/>
-				<BinaryEngine theme={theme} active={isRoom || view === "intro" || view === "loading"} />
+				<BinaryEngine nightMix={nightMix} active={isRoom || view === "intro" || view === "loading"} />
 			</group>
 
 			<EffectComposer disableNormalPass multisampling={2}>
 				<Bloom
-					luminanceThreshold={theme.bloom.luminanceThreshold}
-					intensity={theme.bloom.intensity}
+					ref={bloom}
+					luminanceThreshold={themeConfig.day.bloom.luminanceThreshold}
+					intensity={themeConfig.day.bloom.intensity}
 					mipmapBlur
 					radius={0.5}
 				/>
