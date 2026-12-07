@@ -1,9 +1,26 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { AnimationMixer, Color } from "three";
+import { AnimationMixer, Box3, Color, MathUtils, Vector3 } from "three";
+import { themeConfig } from "./Theme";
+
+const { day, night } = themeConfig;
+const DAY_SIGN = new Color(day.colors.neonGlow);
+const NIGHT_SIGN = new Color(night.colors.neonGlow);
+const DAY_TRIM = new Color(day.lighting.stripLightColor);
+const NIGHT_TRIM = new Color(night.lighting.stripLightColor);
+
+const SURFACE_FINISHES = new Map([
+	["Neutral graphite paint", { roughness: 0.93, normalStrength: 1.45, reflections: 0.76 }],
+	["Smoked walnut PVC", { roughness: 0.72, normalStrength: 1.25, reflections: 0.92 }],
+	["Taupe woven floor mat", { roughness: 0.96, normalStrength: 1.3, reflections: 0.68 }],
+]);
 
 const AMBER = new Color("#ffc16a");
+const CHAIR_ROLL_DISTANCE = 1.28;
+const CHAIR_SWIVEL = MathUtils.degToRad(9);
+const UP = new Vector3(0, 1, 0);
 const BACKLIGHT_COLORS = ["#ffc16a", "#57c3d7", "#a88aee", "#fa9268"].map((value) => new Color(value));
+
 const BACKLIGHT_WAVE = [
 	{ time: 0, colors: [AMBER, AMBER, AMBER, AMBER] },
 	...[1, 2, 3, 0].map((offset, index) => ({
@@ -13,36 +30,73 @@ const BACKLIGHT_WAVE = [
 	{ time: 9, colors: [AMBER, AMBER, AMBER, AMBER] },
 ];
 
-function Room({ theme, room, view }) {
+function Room({ nightMix, room, view, chairProgressRef }) {
 	const scene = useMemo(() => room.scene.clone(), [room.scene]);
 	const invalidate = useThree((state) => state.invalidate);
 	const mixer = useMemo(() => new AnimationMixer(scene), [scene]);
 	const motion = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)"), []);
 	const hardware = useRef(null);
+	const previousMix = useRef(-1);
 	const isDesk = view === "desk";
-	const isClose = isDesk || view === "monitor";
 
 	useLayoutEffect(() => {
 		const sign = scene.getObjectByName("KHEL");
 		const trim = scene.getObjectByName("Strip_Lights");
+		const shadows = scene.getObjectByName("Daylight_Shadows");
+		const chair = scene.getObjectByName("Desk_Chair");
+		const pivot = chair.parent.worldToLocal(new Box3().setFromObject(chair).getCenter(new Vector3()));
+		const chairStart = chair.position.clone();
+		const chairYaw = chair.rotation.y;
 		const copies = new Map();
 		const originals = new Map();
+
 		scene.traverse((mesh) => {
 			if (!mesh.isMesh) return;
 			const material = mesh.material;
-			if (mesh !== sign && mesh !== trim && !material.name.startsWith("Laptop_Backlight_")) return;
-			if (!copies.has(material.name)) copies.set(material.name, material.clone());
+
+			if (mesh !== shadows) {
+				mesh.receiveShadow = true;
+				mesh.castShadow = !material.transparent;
+			}
+
+			const finish = SURFACE_FINISHES.get(material.name);
+			if (mesh !== sign && mesh !== trim && mesh !== shadows && !finish && !material.name.startsWith("Laptop_Backlight_")) return;
+
+			if (!copies.has(material.name)) {
+				const copy = material.clone();
+
+				if (finish) {
+					copy.roughness = finish.roughness;
+					copy.normalScale.multiplyScalar(finish.normalStrength);
+					copy.envMapIntensity = finish.reflections;
+				}
+
+				copies.set(material.name, copy);
+			}
+
 			originals.set(mesh, material);
 			mesh.material = copies.get(material.name);
 		});
+
 		hardware.current = {
 			sign: sign.material,
 			trim: trim.material,
-			shadows: scene.getObjectByName("Daylight_Shadows"),
-			chair: scene.getObjectByName("Desk_Chair"),
+			shadows,
+			chair: {
+				mesh: chair,
+				pivot,
+				offset: chairStart.clone().sub(pivot),
+				yaw: chairYaw,
+				progress: -1,
+			},
 			backlights: [1, 2, 3, 4].map((zone) => copies.get(`Laptop_Backlight_${zone}`)),
 		};
+
+		previousMix.current = -1;
+
 		return () => {
+			chair.position.copy(chairStart);
+			chair.rotation.y = chairYaw;
 			originals.forEach((material, mesh) => { mesh.material = material; });
 			copies.forEach((material) => material.dispose());
 			hardware.current = null;
@@ -53,6 +107,7 @@ function Room({ theme, room, view }) {
 		const clip = room.animations[0];
 		const action = mixer.clipAction(clip);
 		action.play();
+
 		return () => {
 			action.stop();
 			mixer.uncacheClip(clip);
@@ -67,29 +122,37 @@ function Room({ theme, room, view }) {
 			}
 			invalidate();
 		}
+
 		motion.addEventListener("change", updateMotion);
 		return () => motion.removeEventListener("change", updateMotion);
 	}, [invalidate, mixer, motion]);
 
-	useLayoutEffect(() => {
-		const { neonGlow, neonIntensity } = theme.colors;
-		const { sign, trim, shadows } = hardware.current;
-		sign.color.set(neonGlow);
-		sign.emissive.set(neonGlow);
-		sign.emissiveIntensity = neonIntensity;
-		trim.emissive.set(theme.lighting.stripLightColor);
-		trim.emissiveIntensity = neonIntensity;
-		shadows.visible = theme.id === "day";
-		invalidate();
-	}, [invalidate, scene, theme]);
-
-	useLayoutEffect(() => {
-		hardware.current.chair.visible = !isClose;
-		invalidate();
-	}, [invalidate, isClose, scene]);
-
 	useFrame((_, delta) => {
+		const { chair, sign, trim, shadows } = hardware.current;
+		const mix = nightMix.current;
+
+		if (previousMix.current !== mix) {
+			sign.color.lerpColors(DAY_SIGN, NIGHT_SIGN, mix);
+			sign.emissive.copy(sign.color);
+			sign.emissiveIntensity = MathUtils.lerp(day.colors.neonIntensity, night.colors.neonIntensity, mix);
+			trim.emissive.lerpColors(DAY_TRIM, NIGHT_TRIM, mix);
+			trim.emissiveIntensity = MathUtils.lerp(day.lighting.stripLightIntensity, night.lighting.stripLightIntensity, mix);
+			shadows.material.opacity = 1 - mix;
+			shadows.visible = mix < 1;
+			previousMix.current = mix;
+		}
+
+		const roll = chairProgressRef.current;
+		if (chair.progress !== roll) {
+			const swivel = CHAIR_SWIVEL * roll;
+			chair.mesh.position.copy(chair.offset).applyAxisAngle(UP, swivel).add(chair.pivot);
+			chair.mesh.position.z += CHAIR_ROLL_DISTANCE * roll;
+			chair.mesh.rotation.y = chair.yaw + swivel;
+			chair.progress = roll;
+		}
+
 		if (!isDesk || motion.matches) return;
+
 		mixer.update(Math.min(delta, 0.1));
 
 		const time = mixer.time % BACKLIGHT_WAVE.at(-1).time;
@@ -98,10 +161,13 @@ function Room({ theme, room, view }) {
 		const end = BACKLIGHT_WAVE[nextIndex];
 		const progress = (time - start.time) / (end.time - start.time);
 		const eased = progress * progress * (3 - 2 * progress);
-		hardware.current.backlights.forEach(({ emissive }, zone) => emissive.lerpColors(start.colors[zone], end.colors[zone], eased));
+
+		hardware.current.backlights.forEach(({ emissive }, zone) => {
+			emissive.lerpColors(start.colors[zone], end.colors[zone], eased);
+		});
 
 		invalidate();
-	});
+	}, -0.25);
 
 	return <primitive object={scene} />;
 }
