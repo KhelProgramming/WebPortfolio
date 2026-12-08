@@ -1,7 +1,11 @@
 import { useGLTF } from "@react-three/drei";
 
+const MODEL_URL = `${import.meta.env.BASE_URL}models/Keyboard1.glb`;
+
+useGLTF.preload(MODEL_URL);
+
 function Keyboard() {
-	const { nodes } = useGLTF(`${import.meta.env.BASE_URL}models/Keyboard1.glb`);
+	const { nodes } = useGLTF(MODEL_URL);
 	return (
 		<>
 			<primitive object={nodes.Scene} />
