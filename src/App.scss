@@ -24,6 +24,10 @@
   isolation: isolate;
 }
 
+.main-container:focus {
+  outline: none;
+}
+
 .journal-controls {
   position: absolute;
   z-index: 2;
@@ -165,6 +169,25 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .app-container[data-room-landing="true"] .journal-title {
+    animation: journal-enter 520ms ease-out 65ms backwards;
+  }
+
+  .app-container[data-room-landing="true"] .journal-note {
+    animation: journal-enter 480ms ease-out 155ms backwards;
+  }
+
+  .app-container[data-room-landing="true"] .journal-settings {
+    animation: journal-enter 360ms ease-out 205ms backwards;
+  }
+
+  .app-container[data-room-landing="true"] .journal-settings:focus-within {
+    animation-duration: 0s;
+    animation-delay: 0s;
+  }
+}
+
 @media (hover: none), (pointer: coarse) {
   .journal-hint--pointer { display: none; }
   .journal-hint--touch { display: inline; }
@@ -183,49 +206,103 @@
   z-index: 3;
   display: grid;
   place-items: center;
-  background: #101727;
+  overflow: auto;
+  background:
+    linear-gradient(90deg, #11172adc, #11172a90 30%, #11172a16 66%, transparent),
+    radial-gradient(ellipse at 54% 50%, transparent 27%, #0c0f2370);
   color: #f8eddf;
-  transition: opacity 320ms ease, visibility 320ms;
+  transition: opacity 780ms ease, visibility 780ms;
 }
 
-.scene-loader[data-ready="true"] {
+.scene-loader[data-entered="true"] {
   visibility: hidden;
   opacity: 0;
   pointer-events: none;
 }
 
-.scene-loader__status {
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
-  font-size: 0.875rem;
+.scene-loader__cover {
+  width: calc(100% - var(--journal-gutter) * 2);
+  padding-block: clamp(2rem, 6vh, 5rem);
+}
+
+.scene-loader__copy {
+  padding-left: clamp(1rem, 3vw, 2.75rem);
+  border-left: 1px solid #c58d5e82;
+}
+
+.scene-loader__author {
+  margin: 0;
+  color: #e6b68f;
+  font-size: 0.72rem;
   font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
 }
 
-.scene-loader__light {
-  width: 0.65rem;
-  height: 0.65rem;
-  border-radius: 50%;
-  background: #f6bf72;
-  animation: loading-pulse 1.4s ease-in-out infinite alternate;
+.scene-loader h1 {
+  margin: 0.28em 0 0.18em;
+  font: 400 clamp(3.6rem, 8.7vw, 7.35rem) / 0.88 var(--journal-serif);
+  letter-spacing: -0.065em;
 }
 
-.scene-loader[data-ready="true"] .scene-loader__light {
-  animation: none;
+.scene-loader__note {
+  max-width: 28ch;
+  margin: 1.4rem 0 1.8rem;
+  color: #e1cbb8;
+  font: italic 1.12rem / 1.45 var(--journal-serif);
 }
 
-@keyframes loading-pulse {
-  from { opacity: 0.35; }
-  to { opacity: 1; }
+.scene-loader__enter {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.25rem;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.9rem;
+  border: 1px solid #d6a578;
+  border-radius: 2px;
+  background: #edc3a0;
+  color: #261c23;
+  cursor: pointer;
+  font-size: 0.88rem;
+  font-weight: 650;
+  transition: background-color 180ms ease;
+}
+
+.scene-loader__enter:hover:not(:disabled) {
+  background: #f5d4b6;
+}
+
+.scene-loader__enter:focus-visible {
+  outline: 2px solid #f8eddf;
+  outline-offset: 4px;
+}
+
+.scene-loader__enter:disabled {
+  cursor: default;
+  opacity: 0.78;
+}
+
+.scene-loader__status {
+  min-height: 1.4em;
+  margin: 0.68rem 0 0;
+  color: #ceb9ac;
+  font-size: 0.76rem;
+}
+
+@media (max-width: 680px) {
+  .scene-loader {
+    background: linear-gradient(95deg, #11172aea, #11172a83 64%, #11172a35);
+  }
+
+  .scene-loader h1 {
+    font-size: clamp(3.15rem, 13vw, 5.4rem);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .scene-loader {
+  .scene-loader,
+  .scene-loader__enter {
     transition: none;
-  }
-
-  .scene-loader__light {
-    animation: none;
   }
 
   .journal-note__entry {
@@ -284,4 +361,23 @@
 
 .monitor-hit-area:focus-visible {
   outline-offset: -3px;
+}
+
+@keyframes journal-note-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-container[data-view="desk"] .journal-note {
+    animation: journal-note-fade 360ms ease-out 320ms backwards;
+  }
+
+  .app-container[data-view="room"][data-room-landing="false"] .journal-title {
+    animation: journal-enter 400ms ease-out 200ms backwards;
+  }
+
+  .app-container[data-view="room"][data-room-landing="false"] .journal-note {
+    animation: journal-enter 360ms ease-out 340ms backwards;
+  }
 }
