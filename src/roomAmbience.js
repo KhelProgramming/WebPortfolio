@@ -3,28 +3,23 @@ const SAMPLE_RATE = 16000;
 function addTone(context, output, pitch, level, start = 0, end = context.length / context.sampleRate, type = "sine") {
 	const oscillator = context.createOscillator();
 	const gain = context.createGain();
-
 	oscillator.type = type;
 	oscillator.frequency.value = pitch;
 	gain.gain.value = level;
-
 	oscillator.connect(gain).connect(output);
 	oscillator.start(start);
 	oscillator.stop(end);
-
 	return gain.gain;
 }
 
 function addChirp(context, time, length, pitch, endPitch, level) {
 	const oscillator = context.createOscillator();
 	const envelope = context.createGain();
-
 	oscillator.frequency.setValueAtTime(pitch, time);
 	oscillator.frequency.exponentialRampToValueAtTime(endPitch, time + length);
 	envelope.gain.setValueAtTime(0, time);
 	envelope.gain.linearRampToValueAtTime(level, time + length * 0.21);
 	envelope.gain.exponentialRampToValueAtTime(0.0001, time + length);
-
 	oscillator.connect(envelope).connect(context.destination);
 	oscillator.start(time);
 	oscillator.stop(time + length);
@@ -35,15 +30,11 @@ function renderOutdoors(OfflineContext, isNight) {
 	const context = new OfflineContext(1, SAMPLE_RATE * duration, SAMPLE_RATE);
 	const buffer = context.createBuffer(1, context.length, SAMPLE_RATE);
 	const samples = buffer.getChannelData(0);
-
-	for (let i = 0; i < samples.length; i++) {
-		samples[i] = Math.random() * 2 - 1;
-	}
+	for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
 
 	const noise = context.createBufferSource();
 	const foliageFilter = context.createBiquadFilter();
 	const breeze = context.createGain();
-
 	noise.buffer = buffer;
 	foliageFilter.type = "bandpass";
 	foliageFilter.frequency.value = isNight ? 380 : 700;
@@ -55,7 +46,6 @@ function renderOutdoors(OfflineContext, isNight) {
 	breeze.gain.linearRampToValueAtTime(level * 1.5, duration * 0.35);
 	breeze.gain.linearRampToValueAtTime(level * 0.72, duration * 0.72);
 	breeze.gain.linearRampToValueAtTime(0, duration);
-
 	noise.connect(foliageFilter).connect(breeze).connect(context.destination);
 	noise.start();
 
@@ -64,7 +54,6 @@ function renderOutdoors(OfflineContext, isNight) {
 			const time = 0.44 + index * 1.05 + 0.19 * Math.sin(index * 2.3);
 			const pitch = 3450 + 175 * Math.sin(index * 1.4);
 			const level = 0.028 + 0.012 * Math.sin(index * 1.12);
-
 			for (let pulse = 0; pulse < 3; pulse++) {
 				addChirp(context, time + pulse * 0.066, 0.039, pitch, pitch * 0.97, level);
 			}
@@ -83,7 +72,6 @@ function renderOutdoors(OfflineContext, isNight) {
 			addChirp(context, time + 0.17, 0.19, pitch * 1.3, pitch * 0.91, level * 0.69);
 		}
 	}
-
 	return context.startRendering();
 }
 
@@ -95,15 +83,12 @@ function addFan(context, level) {
 function renderDaylight(OfflineContext) {
 	const context = new OfflineContext(1, SAMPLE_RATE * 12, SAMPLE_RATE);
 	addFan(context, 0.024);
-
 	return context.startRendering();
 }
 
-function renderAfterHours(OfflineContext) {
+function renderMusic(OfflineContext) {
 	const duration = 24;
 	const context = new OfflineContext(1, SAMPLE_RATE * duration, SAMPLE_RATE);
-	addFan(context, 0.013);
-
 	const pad = context.createGain();
 	pad.gain.setValueCurveAtTime([0.54, 0.75, 0.62, 0.78, 0.54], 0, duration);
 	pad.connect(context.destination);
@@ -113,9 +98,9 @@ function renderAfterHours(OfflineContext) {
 	addTone(context, pad, 349, 0.013);
 
 	const notes = [
-		[2.5, 293.66, 0.09],
-		[4.6, 440, 0.068],
-		[7.2, 349.23, 0.078],
+		[0.22, 293.66, 0.09],
+		[2.4, 440, 0.068],
+		[5.1, 349.23, 0.078],
 		[15, 392, 0.065],
 		[18.3, 293.66, 0.078],
 	];
@@ -144,23 +129,17 @@ export async function createRoomAmbience(context, output) {
 		renderOutdoors(OfflineContext, false),
 		renderOutdoors(OfflineContext, true),
 		renderDaylight(OfflineContext),
-		renderAfterHours(OfflineContext),
+		renderMusic(OfflineContext),
 	]);
 	if (context.state === "closed") return null;
-
-	const startTime = context.currentTime;
 
 	return buffers.map((buffer) => {
 		const source = context.createBufferSource();
 		const gain = context.createGain();
-
 		source.buffer = buffer;
 		source.loop = true;
 		gain.gain.value = 0;
-
 		source.connect(gain).connect(output);
-		source.start(startTime);
-
-		return gain.gain;
+		return { source, gain: gain.gain };
 	});
 }
