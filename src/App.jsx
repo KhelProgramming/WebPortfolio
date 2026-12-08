@@ -1,6 +1,7 @@
 import { Canvas } from "@react-three/fiber";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import CloudIntro from "./components/CloudIntro";
 import Experience from "./components/Experience";
 import useRoomSound from "./useRoomSound";
 import "./App.scss";
@@ -15,7 +16,8 @@ const MINIOS_URL = import.meta.env.VITE_MINIOS_URL || (
 function App() {
 	const [isDarkMode, setDarkMode] = useState(false);
 	const [view, setView] = useState("intro");
-	const roomSound = useRoomSound(isDarkMode, view);
+	const [entryState, setEntryState] = useState("waiting");
+	const [isIntroTextVisible, setIntroTextVisible] = useState(false);
 	const [isSceneReady, setSceneReady] = useState(false);
 	const [isDesktopReady, setDesktopReady] = useState(false);
 	const [desktopWaitExpired, setDesktopWaitExpired] = useState(false);
@@ -25,9 +27,15 @@ function App() {
 	const deskReady = useRef(false);
 	const openedByHover = useRef(false);
 	const lastHoverPoint = useRef(null);
+	const main = useRef(null);
+	const introElapsed = useRef(0);
 	const isLoading = !isSceneReady || (!isDesktopReady && !desktopWaitExpired);
-	const cameraView = isLoading ? "loading" : view;
+	const hasEntered = !isLoading && entryState === "ready";
+	const cameraView = !hasEntered ? "loading" : view === "landing" ? "room" : view;
+	const roomSound = useRoomSound(isDarkMode, cameraView);
 	const isRoom = cameraView === "room";
+	const isRevealingRoom = cameraView === "intro" && isIntroTextVisible;
+	const showIntro = cameraView === "loading" || cameraView === "intro";
 	const isDesk = cameraView === "desk";
 	const isMonitor = cameraView === "monitor";
 
@@ -47,6 +55,20 @@ function App() {
 		const timeout = window.setTimeout(() => setDesktopWaitExpired(true), DESKTOP_WAIT_MS);
 		return () => window.clearTimeout(timeout);
 	}, [isSceneReady, isDesktopReady]);
+
+	const showControls = !showIntro;
+	const revealIntroText = useCallback(() => setIntroTextVisible(true), []);
+	const finishIntro = useCallback(() => setView("landing"), []);
+
+	useEffect(() => {
+		if (showControls) main.current?.focus({ preventScroll: true });
+	}, [showControls]);
+
+	function enterRoom() {
+		if (entryState !== "waiting") return;
+		void roomSound.start();
+		setEntryState("ready");
+	}
 
 	function handleRoomClick(event) {
 		if (event.button !== 0 || (!isRoom && !isDesk)) return;
@@ -134,8 +156,18 @@ function App() {
 	}, []);
 
 	return (
-		<div className="app-container" data-theme={isDarkMode ? "night" : "day"} data-view={cameraView}>
-			<nav className="journal-controls" aria-label="Room settings" hidden={isLoading}>
+		<div
+			className="app-container"
+			data-theme={isDarkMode ? "night" : "day"}
+			data-view={cameraView}
+			data-room-landing={isRevealingRoom || view === "landing"}
+		>
+			<nav
+				className="journal-controls"
+				aria-label="Room settings"
+				hidden={!showControls && !isRevealingRoom}
+				inert={!showControls}
+			>
 				{(isDesk || isMonitor) && (
 					<button type="button" className="journal-control journal-control--back" onClick={back}>
 						{isMonitor ? "Back to desk" : "Back to room"}
@@ -168,16 +200,16 @@ function App() {
 					)}
 				</div>
 			</nav>
-			{(isRoom || cameraView === "intro") && (
+			{(isRoom || isRevealingRoom) && (
 				<header className="journal-title">
 					<p className="journal-title__name">Michael Rey Belga</p>
 					<h1>Between deadlines</h1>
 					<p className="journal-title__details">Computer Science student<br />Software &amp; computer vision</p>
 				</header>
 			)}
-			{(isRoom || isDesk) && (
+			{(isRoom || isDesk || isRevealingRoom) && (
 				<aside className="journal-note" aria-live="polite">
-					<div className="journal-note__entry" key={`${cameraView}-${isDarkMode}`}>
+					<div className="journal-note__entry" key={`${isDesk ? "desk" : "room"}-${isDarkMode}`}>
 						<p className="journal-note__line">
 							{isDesk ? "My cat sleeps through all of it." : isDarkMode
 								? "After hours, I can follow an idea a little further."
@@ -194,8 +226,23 @@ function App() {
 					</div>
 				</aside>
 			)}
-			<main className="main-container" aria-busy={isLoading} aria-describedby={isRoom || isDesk ? "room-guide" : undefined}>
+			<main
+				className="main-container"
+				ref={main}
+				tabIndex={-1}
+				inert={!showControls}
+				aria-busy={isLoading}
+				aria-describedby={isRoom || isDesk ? "room-guide" : undefined}
+			>
 				<Canvas camera={CAMERA} dpr={PIXEL_RATIO} frameloop="demand" shadows="percentage">
+					{showIntro && (
+						<CloudIntro
+							flying={hasEntered}
+							elapsedRef={introElapsed}
+							onReveal={revealIntroText}
+							onFinish={finishIntro}
+						/>
+					)}
 					<Suspense fallback={null}>
 						<Experience
 							isDarkMode={isDarkMode}
@@ -204,7 +251,7 @@ function App() {
 							monitorLayer={monitorLayer}
 							deskReady={deskReady}
 							onSceneReady={() => setSceneReady(true)}
-							onIntroFinish={() => setView("room")}
+							introElapsed={introElapsed}
 							onRoomClick={handleRoomClick}
 						/>
 					</Suspense>
@@ -241,10 +288,20 @@ function App() {
 					monitorElement,
 				)}
 			</main>
-			<div className="scene-loader" data-ready={!isLoading} aria-hidden={!isLoading}>
-				<div className="scene-loader__status" role="status">
-					<span className="scene-loader__light" aria-hidden="true" />
-					<span>Loading the room</span>
+			<div className="scene-loader" data-entered={hasEntered} inert={hasEntered} aria-hidden={hasEntered}>
+				<div className="scene-loader__cover">
+					<div className="scene-loader__copy">
+						<p className="scene-loader__author">Michael Rey Belga</p>
+						<h1>Between<br />deadlines</h1>
+						<p className="scene-loader__note">A room for schoolwork and the hours I make for myself.</p>
+						<button type="button" className="scene-loader__enter" onClick={enterRoom} disabled={entryState !== "waiting"}>
+							<span>{entryState === "waiting" ? "Enter the room" : "Opening the room"}</span>
+							<span aria-hidden="true">→</span>
+						</button>
+						<p className="scene-loader__status" role="status">
+							{isLoading ? "Loading the room…" : roomSound.isSupported && roomSound.isEnabled ? "Sound plays as you enter" : "Ready to enter"}
+						</p>
+					</div>
 				</div>
 			</div>
 		</div>
