@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoomAmbience } from "./roomAmbience";
 
 const SOUND_KEY = "webportfolio.roomAudio";
@@ -20,12 +20,10 @@ function makeCue(context, { duration, tone, smoothing, texture, flutter }) {
 		const time = frame / context.sampleRate;
 		const progress = time / duration;
 		noise += (Math.random() * 2 - 1 - noise) * smoothing;
-
 		const attack = Math.min(time / 0.009, 1);
 		const decay = (1 - progress) ** 2.4;
 		const pulse = 0.78 + 0.22 * Math.cos(2 * Math.PI * flutter * time);
 		const resonance = Math.sin(2 * Math.PI * tone * time * (1 - 0.23 * progress));
-
 		samples[frame] = 0.35 * attack * decay * (noise * texture * pulse + resonance * (1 - texture));
 	}
 
@@ -41,17 +39,25 @@ function readSoundPreference() {
 }
 
 function mixAmbience(audio, { isDarkMode, view }) {
-	if (!audio.ambience) return;
+	if (!audio.ambience || view === "loading") return;
 
-	const [outsideDay, outsideNight, insideDay, insideNight] = audio.ambience;
-	const outdoors = view === "room" ? 0.82 : view === "desk" ? 0.08 : 0;
-	const indoors = view === "desk" ? 1 : view === "monitor" ? 0.12 : 0;
+	const [outsideDay, outsideNight, fan, music] = audio.ambience;
+	const wideView = view === "intro" || view === "room";
+	const outdoors = wideView ? 0.82 : view === "desk" ? 0.08 : 0;
+	const fanLevel = view === "desk" ? 1 : view === "monitor" ? 0.12 : 0;
+	const musicLevel = wideView ? 0.8 : view === "desk" ? (isDarkMode ? 0.92 : 0.24) : 0.1;
 	const time = audio.context.currentTime;
+	const fade = audio.ambienceStarted ? 0.45 : 0.12;
 
-	outsideDay.setTargetAtTime(isDarkMode ? 0 : outdoors, time, 0.52);
-	outsideNight.setTargetAtTime(isDarkMode ? outdoors : 0, time, 0.52);
-	insideDay.setTargetAtTime(isDarkMode ? 0 : indoors, time, 0.45);
-	insideNight.setTargetAtTime(isDarkMode ? indoors : 0, time, 0.45);
+	if (!audio.ambienceStarted) {
+		for (const track of audio.ambience) track.source.start(time);
+		audio.ambienceStarted = true;
+	}
+
+	outsideDay.gain.setTargetAtTime(isDarkMode ? 0 : outdoors, time, 0.52);
+	outsideNight.gain.setTargetAtTime(isDarkMode ? outdoors : 0, time, 0.52);
+	fan.gain.setTargetAtTime(fanLevel, time, 0.45);
+	music.gain.setTargetAtTime(musicLevel, time, fade);
 }
 
 export default function useRoomSound(isDarkMode, view) {
@@ -67,13 +73,13 @@ export default function useRoomSound(isDarkMode, view) {
 		if (audio) void audio.context.close().catch(() => {});
 	}, []);
 
-	useEffect(() => {
+	useLayoutEffect(() => {
 		sceneRef.current = { isDarkMode, view };
 		const audio = audioRef.current;
 		if (audio) mixAmbience(audio, sceneRef.current);
 	}, [isDarkMode, view]);
 
-	const startAudio = useCallback(async () => {
+	async function startAudio() {
 		if (!enabledRef.current || !AudioContext) return null;
 
 		try {
@@ -82,14 +88,14 @@ export default function useRoomSound(isDarkMode, view) {
 				const volume = context.createGain();
 				volume.gain.value = MASTER_VOLUME;
 				volume.connect(context.destination);
-
 				audioRef.current = {
 					context,
 					volume,
 					clips: new Map(),
 					lastPlayed: new Map(),
 					ambience: null,
-					ambienceRequested: false,
+					ambiencePromise: null,
+					ambienceStarted: false,
 				};
 			}
 
@@ -97,39 +103,22 @@ export default function useRoomSound(isDarkMode, view) {
 			if (audio.context.state !== "running") await audio.context.resume();
 			if (audioRef.current !== audio || !enabledRef.current) return null;
 
-			if (!audio.ambienceRequested) {
-				audio.ambienceRequested = true;
-				void createRoomAmbience(audio.context, audio.volume).then((ambience) => {
+			if (!audio.ambiencePromise) {
+				audio.ambiencePromise = createRoomAmbience(audio.context, audio.volume).then((ambience) => {
 					if (audioRef.current !== audio) return;
 					audio.ambience = ambience;
 					mixAmbience(audio, sceneRef.current);
 				}).catch(() => {
-					audio.ambienceRequested = false;
+					audio.ambiencePromise = null;
 				});
 			}
 
+			await audio.ambiencePromise;
 			return audio;
 		} catch {
 			return null;
 		}
-	}, [AudioContext]);
-
-	useEffect(() => {
-		if (view !== "room" || !isEnabled || !AudioContext || audioRef.current?.context.state === "running") return;
-
-		function unlock(event) {
-			if (!event.isTrusted || event.repeat || audioRef.current?.context.state === "running") return;
-			void startAudio();
-		}
-
-		window.addEventListener("click", unlock, true);
-		window.addEventListener("keydown", unlock, true);
-
-		return () => {
-			window.removeEventListener("click", unlock, true);
-			window.removeEventListener("keydown", unlock, true);
-		};
-	}, [AudioContext, isEnabled, startAudio, view]);
+	}
 
 	function toggle() {
 		const enabled = !enabledRef.current;
@@ -168,5 +157,5 @@ export default function useRoomSound(isDarkMode, view) {
 		}
 	}
 
-	return { isEnabled, isSupported: Boolean(AudioContext), toggle, play };
+	return { isEnabled, isSupported: Boolean(AudioContext), start: startAudio, toggle, play };
 }
