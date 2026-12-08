@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { CSS3DObject, CSS3DRenderer } from "three/addons/renderers/CSS3DRenderer.js";
 import { MasterCameraSystem, MONITOR_WIDTH_FRACTION, MONITOR_HEIGHT_FRACTION } from "./CameraSystems";
+import { CLOUD_DAWN_START, CLOUD_DAWN_END } from "./CloudIntro";
 import Room from "./Room";
 import Lightings from "./Lightings";
 import BinaryEngine from "./BinaryEngine";
@@ -40,19 +41,10 @@ function getScreenDimensions(room, mesh) {
 	};
 }
 
-export default function Experience({
-	isDarkMode,
-	view,
-	monitorElement,
-	monitorLayer,
-	deskReady,
-	onSceneReady,
-	onIntroFinish,
-	onRoomClick,
-}) {
+export default function Experience({ isDarkMode, view, monitorElement, monitorLayer, deskReady, onSceneReady, introElapsed, onRoomClick }) {
 	const roomGroup = useRef(null);
 	const twilight = useRef(isDarkMode ? 1 : 0);
-	const nightMix = useRef(isDarkMode ? 1 : 0);
+	const nightMix = useRef(1);
 	const bloom = useRef(null);
 	const floatPhase = useRef(0);
 	const motion = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)"), []);
@@ -63,30 +55,26 @@ export default function Experience({
 	const { width: canvasWidth, height: canvasHeight } = useThree((state) => state.size);
 	const room = useGLTF(MODEL_URL, false);
 	const screen = useMemo(() => getScreenDimensions(room.scene, room.nodes.Monitor_Screen), [room]);
-	const screenPosition = useMemo(
-		() => screen.center.clone().addScaledVector(screen.normal, 0.001),
-		[screen],
-	);
+	const screenPosition = useMemo(() => screen.center.clone().addScaledVector(screen.normal, 0.001), [screen]);
 	const aspect = screen.width / screen.height;
-
 	// Size the iframe for the close-up and reuse that layout throughout the camera movement.
 	const projectedWidth = Math.min(
 		canvasWidth * MONITOR_WIDTH_FRACTION,
 		canvasHeight * MONITOR_HEIGHT_FRACTION * aspect,
 	);
-	const desktopWidth = THREE.MathUtils.clamp(
-		Math.round(projectedWidth),
-		MIN_DESKTOP_WIDTH,
-		MAX_DESKTOP_WIDTH,
-	);
+	const desktopWidth = THREE.MathUtils.clamp(Math.round(projectedWidth), MIN_DESKTOP_WIDTH, MAX_DESKTOP_WIDTH);
 	const desktopHeight = desktopWidth / aspect;
+
 	const isRoom = view === "room";
+	const isLoading = view === "loading";
+	const isIntro = view === "intro";
 
 	useLayoutEffect(() => {
 		const renderer = new CSS3DRenderer();
 		const scene = new THREE.Scene();
 		const display = new CSS3DObject(monitorElement);
 		display.matrixAutoUpdate = false;
+		display.element.style.opacity = "0";
 		scene.add(display);
 		monitorLayer.current.appendChild(renderer.domElement);
 		projection.current = { renderer, scene, display };
@@ -111,60 +99,54 @@ export default function Experience({
 	}, []);
 
 	useFrame(({ invalidate }, delta) => {
-		if (view === "loading" && firstPaint.current === null) {
+		if (isLoading && firstPaint.current === null) {
 			// Run after the composer has drawn the first frame.
 			firstPaint.current = window.requestAnimationFrame(onSceneReady);
 		}
 
 		const step = Math.min(delta, 0.1);
 		const targetNight = isDarkMode ? 1 : 0;
-
-		if (twilight.current !== targetNight) {
+		if (isLoading || isIntro) {
+			twilight.current = targetNight;
+		} else if (twilight.current !== targetNight) {
 			const remaining = targetNight - twilight.current;
 			const increment = step / TWILIGHT_SECONDS;
 			twilight.current = motion.matches || Math.abs(remaining) <= increment
 				? targetNight
 				: twilight.current + Math.sign(remaining) * increment;
+			if (twilight.current !== targetNight) invalidate();
+		}
 
-			nightMix.current = THREE.MathUtils.smoothstep(twilight.current, 0, 1);
-
+		const { lerp, smoothstep, smootherstep } = THREE.MathUtils;
+		const themeMix = smoothstep(twilight.current, 0, 1);
+		const arrival = smootherstep(introElapsed.current, CLOUD_DAWN_START, CLOUD_DAWN_END);
+		const mix = isLoading ? 1 : isIntro ? lerp(1, themeMix, arrival) : themeMix;
+		if (mix !== nightMix.current) {
+			nightMix.current = mix;
 			if (bloom.current) {
 				const { day, night } = themeConfig;
-				bloom.current.intensity = THREE.MathUtils.lerp(
-					day.bloom.intensity,
-					night.bloom.intensity,
-					nightMix.current,
-				);
-				bloom.current.luminanceMaterial.threshold = THREE.MathUtils.lerp(
-					day.bloom.luminanceThreshold,
-					night.bloom.luminanceThreshold,
-					nightMix.current,
-				);
+				bloom.current.intensity = lerp(day.bloom.intensity, night.bloom.intensity, mix);
+				bloom.current.luminanceMaterial.threshold = lerp(day.bloom.luminanceThreshold, night.bloom.luminanceThreshold, mix);
 			}
-
-			if (twilight.current !== targetNight) invalidate();
 		}
 
 		const group = roomGroup.current;
 		if (!group) return;
-
-		const floating = !motion.matches && (isRoom || view === "intro");
-		const mix = nightMix.current;
+		const floating = !motion.matches && (isRoom || isIntro);
 		if (floating) floatPhase.current += step * THREE.MathUtils.lerp(0.68, 1, mix);
-
-		const target = floating
-			? Math.sin(floatPhase.current) * THREE.MathUtils.lerp(0.12, 0.24, mix)
-			: 0;
+		const target = floating ? Math.sin(floatPhase.current) * THREE.MathUtils.lerp(0.12, 0.24, mix) : 0;
 		const next = THREE.MathUtils.damp(group.position.y, target, floating ? 3 : 6, step);
 		group.position.y = motion.matches || Math.abs(next - target) < 0.0001 ? target : next;
-
 		if (floating || group.position.y !== target) invalidate();
 	}, -2);
 
 	useFrame(({ camera }) => {
 		if (!projection.current || !screenAnchor.current) return;
 		const { renderer, scene, display } = projection.current;
-
+		// The HTML monitor sits above WebGL, so it needs the same reveal timing.
+		const opacity = isLoading ? 0 : isIntro ? THREE.MathUtils.smoothstep(introElapsed.current, 2.45, 3.45) : 1;
+		const visibility = String(opacity);
+		if (display.element.style.opacity !== visibility) display.element.style.opacity = visibility;
 		screenAnchor.current.updateWorldMatrix(true, false);
 		display.matrix.copy(screenAnchor.current.matrixWorld);
 		display.matrixWorldNeedsUpdate = true;
@@ -173,17 +155,12 @@ export default function Experience({
 
 	return (
 		<>
-			<Lightings
-				nightMix={nightMix}
-				chairProgressRef={chairProgressRef}
-				roomGroup={roomGroup}
-			/>
+			<Lightings nightMix={nightMix} chairProgressRef={chairProgressRef} roomGroup={roomGroup} />
 			<MasterCameraSystem
 				view={view}
 				screen={screen}
 				deskReadyRef={deskReady}
 				chairProgressRef={chairProgressRef}
-				onIntroFinish={onIntroFinish}
 			/>
 
 			<group ref={roomGroup} onClick={onRoomClick}>
@@ -200,8 +177,8 @@ export default function Experience({
 			<EffectComposer disableNormalPass multisampling={2}>
 				<Bloom
 					ref={bloom}
-					luminanceThreshold={themeConfig.day.bloom.luminanceThreshold}
-					intensity={themeConfig.day.bloom.intensity}
+					luminanceThreshold={themeConfig.night.bloom.luminanceThreshold}
+					intensity={themeConfig.night.bloom.intensity}
 					mipmapBlur
 					radius={0.5}
 				/>
