@@ -1,13 +1,13 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { AnimationMixer, Box3, Color, MathUtils, Vector3 } from "three";
+import { AnimationMixer, Box3, Color, MathUtils, Vector2, Vector3 } from "three";
 import { themeConfig } from "./Theme";
 
 const { day, night } = themeConfig;
 const DAY_SIGN = new Color(day.colors.neonGlow);
 const NIGHT_SIGN = new Color(night.colors.neonGlow);
-const DAY_TRIM = new Color(day.lighting.stripLightColor);
-const NIGHT_TRIM = new Color(night.lighting.stripLightColor);
+const DAY_TRIM = new Color(day.lighting.stripLightColor).multiplyScalar(day.lighting.stripLightIntensity);
+const NIGHT_TRIM = new Color(night.lighting.stripLightColor).multiplyScalar(night.lighting.stripLightIntensity);
 
 const SURFACE_FINISHES = new Map([
 	["Neutral graphite paint", { roughness: 0.93, normalStrength: 1.45, reflections: 0.76 }],
@@ -29,6 +29,57 @@ const BACKLIGHT_WAVE = [
 	})),
 	{ time: 9, colors: [AMBER, AMBER, AMBER, AMBER] },
 ];
+
+function createTrimSweep(trim) {
+	trim.geometry.computeBoundingBox();
+	const { min, max } = trim.geometry.boundingBox;
+	// Negative X and positive Z meet at the corner nearest the wide camera.
+	const corner = new Vector2(min.x, max.z);
+	const inverseSpan = new Vector2(
+		1 / Math.max(max.x - min.x, 0.001),
+		1 / Math.max(max.z - min.z, 0.001),
+	);
+	const progress = { value: 0 };
+
+	trim.material.onBeforeCompile = (shader) => {
+		shader.uniforms.trimNightMix = progress;
+		shader.uniforms.trimCorner = { value: corner };
+		shader.uniforms.trimInverseSpan = { value: inverseSpan };
+		shader.uniforms.trimDayEmission = { value: DAY_TRIM };
+		shader.uniforms.trimNightEmission = { value: NIGHT_TRIM };
+
+		shader.vertexShader = shader.vertexShader
+			.replace("#include <common>", `
+				#include <common>
+				uniform vec2 trimCorner;
+				uniform vec2 trimInverseSpan;
+				varying vec2 vTrimOffset;
+			`)
+			.replace("#include <begin_vertex>", `
+				#include <begin_vertex>
+				vTrimOffset = (position.xz - trimCorner) * trimInverseSpan;
+			`);
+
+		shader.fragmentShader = shader.fragmentShader
+			.replace("#include <common>", `
+				#include <common>
+				uniform float trimNightMix;
+				uniform vec3 trimDayEmission;
+				uniform vec3 trimNightEmission;
+				varying vec2 vTrimOffset;
+			`)
+			.replace("#include <emissivemap_fragment>", `
+				float fromCorner = length(vTrimOffset) * 0.70710678;
+				float front = mix(-0.18, 1.18, trimNightMix);
+				float swept = 1.0 - smoothstep(front - 0.18, front + 0.18, fromCorner);
+				float lightMix = mix(trimNightMix, swept, 0.74);
+				totalEmissiveRadiance = mix(trimDayEmission, trimNightEmission, lightMix);
+				#include <emissivemap_fragment>
+			`);
+	};
+
+	return progress;
+}
 
 function Room({ nightMix, room, view, chairProgressRef }) {
 	const scene = useMemo(() => room.scene.clone(), [room.scene]);
@@ -80,7 +131,7 @@ function Room({ nightMix, room, view, chairProgressRef }) {
 
 		hardware.current = {
 			sign: sign.material,
-			trim: trim.material,
+			trimSweep: createTrimSweep(trim),
 			shadows,
 			chair: {
 				mesh: chair,
@@ -91,7 +142,6 @@ function Room({ nightMix, room, view, chairProgressRef }) {
 			},
 			backlights: [1, 2, 3, 4].map((zone) => copies.get(`Laptop_Backlight_${zone}`)),
 		};
-
 		previousMix.current = -1;
 
 		return () => {
@@ -128,15 +178,14 @@ function Room({ nightMix, room, view, chairProgressRef }) {
 	}, [invalidate, mixer, motion]);
 
 	useFrame((_, delta) => {
-		const { chair, sign, trim, shadows } = hardware.current;
+		const { chair, sign, trimSweep, shadows } = hardware.current;
 		const mix = nightMix.current;
 
 		if (previousMix.current !== mix) {
 			sign.color.lerpColors(DAY_SIGN, NIGHT_SIGN, mix);
 			sign.emissive.copy(sign.color);
 			sign.emissiveIntensity = MathUtils.lerp(day.colors.neonIntensity, night.colors.neonIntensity, mix);
-			trim.emissive.lerpColors(DAY_TRIM, NIGHT_TRIM, mix);
-			trim.emissiveIntensity = MathUtils.lerp(day.lighting.stripLightIntensity, night.lighting.stripLightIntensity, mix);
+			trimSweep.value = mix;
 			shadows.material.opacity = 1 - mix;
 			shadows.visible = mix < 1;
 			previousMix.current = mix;
@@ -154,7 +203,6 @@ function Room({ nightMix, room, view, chairProgressRef }) {
 		if (!isDesk || motion.matches) return;
 
 		mixer.update(Math.min(delta, 0.1));
-
 		const time = mixer.time % BACKLIGHT_WAVE.at(-1).time;
 		const nextIndex = BACKLIGHT_WAVE.findIndex((key) => key.time > time);
 		const start = BACKLIGHT_WAVE[nextIndex - 1];
