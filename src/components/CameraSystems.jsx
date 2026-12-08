@@ -5,12 +5,15 @@ import * as THREE from "three";
 export const MONITOR_WIDTH_FRACTION = 0.87;
 export const MONITOR_HEIGHT_FRACTION = 0.86;
 
-const INTRO_END = 0.5;
-const INTRO_SPEED = 0.15;
+const ROOM_OFFSET = 0.5;
 const PATH_SAMPLES = 512;
+const DESK_ENTER_SECONDS = 1.65;
+const DESK_EXIT_SECONDS = 1.45;
 const MONITOR_ENTER_SECONDS = 1.65;
 const MONITOR_EXIT_SECONDS = 1.25;
-const ROOM_FOCUS = new THREE.Vector3(0, 3, 0);
+const WIDE_DESK_Z = 1.93;
+const NARROW_DESK_Z = 2.62;
+export const ROOM_CAMERA_TARGET = new THREE.Vector3(0, 3, 0);
 const WIDE_POSITION = new THREE.Vector3(-19, 7, 15);
 
 // Use the same combined path and normalized offsets as the original camera.
@@ -25,16 +28,18 @@ path.add(new THREE.CubicBezierCurve3(
 	WIDE_POSITION,
 	new THREE.Vector3(-10, 8, 10),
 	new THREE.Vector3(-5, 4, 5),
-	new THREE.Vector3(0.05, 4.95, 2.62),
+	new THREE.Vector3(0.05, 4.95, WIDE_DESK_Z),
 ));
 const cameraPoints = Array.from({ length: PATH_SAMPLES + 1 }, (_, index) => path.getPointAt(index / PATH_SAMPLES));
+
+export const ROOM_CAMERA_POSITION = cameraPoints[ROOM_OFFSET * PATH_SAMPLES];
 
 function easeTo(value, target, speed, delta) {
 	const next = THREE.MathUtils.damp(value, target, speed, delta);
 	return Math.abs(next - target) < 0.0001 ? target : next;
 }
 
-function advanceMonitor(transition, target, animate, delta) {
+function advanceZoom(transition, target, animate, delta, duration) {
 	if (!animate) {
 		transition.from = target;
 		transition.target = target;
@@ -49,19 +54,17 @@ function advanceMonitor(transition, target, animate, delta) {
 		return transition.value;
 	}
 
-	const duration = target ? MONITOR_ENTER_SECONDS : MONITOR_EXIT_SECONDS;
 	transition.elapsed = Math.min(transition.elapsed + delta, duration);
 	const progress = THREE.MathUtils.smootherstep(transition.elapsed, 0, duration);
 	transition.value = THREE.MathUtils.lerp(transition.from, target, progress);
 	return transition.value;
 }
 
-export function MasterCameraSystem({ view, screen, deskReadyRef, onIntroFinish }) {
+export function MasterCameraSystem({ view, screen, deskReadyRef, chairProgressRef }) {
 	const surface = useThree((state) => state.events.connected ?? state.gl.domElement.parentElement);
 	const getState = useThree((state) => state.get);
 	const invalidate = useThree((state) => state.invalidate);
-	const introOffset = useRef(null);
-	const deskProgress = useRef(0);
+	const deskTransition = useRef({ from: 0, target: 0, value: 0, elapsed: 0 });
 	const monitorTransition = useRef({ from: 0, target: 0, value: 0, elapsed: 0 });
 	const pointer = useRef(new THREE.Vector2());
 	const pan = useRef(new THREE.Vector2());
@@ -111,7 +114,7 @@ export function MasterCameraSystem({ view, screen, deskReadyRef, onIntroFinish }
 		};
 
 		surface.addEventListener("pointermove", onMove, { passive: true });
-		surface.addEventListener("pointerleave", onLeave, { passive: true });
+		surface.addEventListener("pointerleave", onLeave);
 		return () => {
 			surface.removeEventListener("pointermove", onMove);
 			surface.removeEventListener("pointerleave", onLeave);
@@ -119,46 +122,41 @@ export function MasterCameraSystem({ view, screen, deskReadyRef, onIntroFinish }
 	}, [view, surface, getState, invalidate]);
 
 	useFrame(({ camera }, delta) => {
-		// The first frame after loading or idling can have a large delta.
-		const step = Math.min(delta, 0.25);
-		const isIntro = view === "intro";
-		const isLoading = view === "loading";
+		if (view === "loading" || view === "intro") return;
+		// The first frame after idling can have a large delta.
+		const step = Math.min(delta, 1 / 12);
 		const animate = !reducedMotion.current;
-		let offset;
-		let monitor = 0;
+		const deskTarget = view === "room" ? 0 : 1;
+		const monitorTarget = view === "monitor" ? 1 : 0;
+		advanceZoom(deskTransition.current, deskTarget, animate, step, deskTarget ? DESK_ENTER_SECONDS : DESK_EXIT_SECONDS);
+		const monitor = advanceZoom(
+			monitorTransition.current,
+			monitorTarget,
+			animate,
+			step,
+			monitorTarget ? MONITOR_ENTER_SECONDS : MONITOR_EXIT_SECONDS,
+		);
 
-		if (isLoading) {
-			offset = animate ? 0 : INTRO_END;
-		} else if (isIntro) {
-			introOffset.current = animate
-				? Math.min(INTRO_END, introOffset.current === null ? 0 : introOffset.current + Math.min(step, 0.1) * INTRO_SPEED)
-				: INTRO_END;
-			offset = introOffset.current;
-		} else {
-			const deskTarget = view === "room" ? 0 : 1;
-			const monitorTarget = view === "monitor" ? 1 : 0;
-			deskProgress.current = animate
-				? easeTo(deskProgress.current, deskTarget, deskTarget ? 4 : 1, step)
-				: deskTarget;
-			monitor = advanceMonitor(monitorTransition.current, monitorTarget, animate, step);
-
-			pan.current.set(
-				easeTo(pan.current.x, animate ? pointer.current.x : 0, 5, step),
-				easeTo(pan.current.y, animate ? pointer.current.y : 0, 5, step),
-			);
-			offset = INTRO_END + deskProgress.current * (1 - INTRO_END);
-		}
+		pan.current.set(
+			easeTo(pan.current.x, animate ? pointer.current.x : 0, 5, step),
+			easeTo(pan.current.y, animate ? pointer.current.y : 0, 5, step),
+		);
+		const offset = ROOM_OFFSET + deskTransition.current.value * (1 - ROOM_OFFSET);
 
 		const sample = offset * PATH_SAMPLES;
 		const start = Math.floor(sample);
 		const end = Math.min(start + 1, PATH_SAMPLES);
 		position.current.lerpVectors(cameraPoints[start], cameraPoints[end], sample - start);
 
-		const desk = deskProgress.current;
+		const desk = deskTransition.current.value;
+		chairProgressRef.current = THREE.MathUtils.smoothstep(desk, 0.025, 0.56);
+		position.current.y -= 0.18 * THREE.MathUtils.smootherstep(desk, 0.7, 1);
 		const panWeight = THREE.MathUtils.smoothstep(desk, 0.65, 1);
+		const deskWidth = THREE.MathUtils.smoothstep(camera.aspect, 1.6, 1.78);
+		position.current.z += (NARROW_DESK_Z - WIDE_DESK_Z) * (1 - deskWidth) * panWeight;
 		position.current.x += pan.current.x * 0.16 * panWeight;
-		deskFocus.current.set(0.05 + pan.current.x * 0.21, 3.96 - pan.current.y * 0.065, -0.5);
-		focus.current.lerpVectors(ROOM_FOCUS, deskFocus.current, desk);
+		deskFocus.current.set(0.05 + pan.current.x * 0.21, 3.96 + deskWidth * 0.10 - pan.current.y * 0.065, -0.5);
+		focus.current.lerpVectors(ROOM_CAMERA_TARGET, deskFocus.current, desk);
 
 		if (monitor > 0) {
 			const visibleHeight = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / camera.zoom;
@@ -176,14 +174,13 @@ export function MasterCameraSystem({ view, screen, deskReadyRef, onIntroFinish }
 		camera.lookAt(focus.current);
 
 		deskReadyRef.current = view === "desk" && desk > 0.99 && monitor < 0.01;
-		if (isIntro && offset === INTRO_END) onIntroFinish();
 
-		const moving = desk !== (view === "room" ? 0 : 1)
-			|| monitor !== (view === "monitor" ? 1 : 0)
+		const moving = desk !== deskTarget
+			|| monitor !== monitorTarget
 			|| (animate && !pan.current.equals(pointer.current));
 		const monitorSettled = view === "monitor" && monitor === 1;
-		if (!isLoading && (isIntro || (view === "room" && animate) || (moving && !monitorSettled))) invalidate();
-	});
+		if ((view === "room" && animate) || (moving && !monitorSettled)) invalidate();
+	}, -0.5);
 
 	return null;
 }
