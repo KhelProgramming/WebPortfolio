@@ -324,6 +324,10 @@
   backface-visibility: hidden;
 }
 
+.monitor-screen[data-powered="false"] {
+  background: #08090b;
+}
+
 .monitor-screen iframe {
   display: block;
   width: 100%;
@@ -380,4 +384,14 @@
   .app-container[data-view="room"][data-room-landing="false"] .journal-note {
     animation: journal-enter 360ms ease-out 340ms backwards;
   }
+}
+
+.monitor-layer [data-flat-screen="true"] .monitor-projection-camera,
+.monitor-layer [data-flat-screen="true"] .monitor-plane {
+  transform: none !important;
+  transform-style: flat !important;
+}
+
+.monitor-layer [data-flat-screen="true"] .monitor-plane .monitor-screen {
+  backface-visibility: visible;
 }

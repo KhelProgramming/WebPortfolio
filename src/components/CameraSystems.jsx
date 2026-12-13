@@ -60,7 +60,7 @@ function advanceZoom(transition, target, animate, delta, duration) {
 	return transition.value;
 }
 
-export function MasterCameraSystem({ view, screen, deskReadyRef, chairProgressRef }) {
+export function MasterCameraSystem({ view, screen, deskReadyRef, chairProgressRef, monitorSettledRef }) {
 	const surface = useThree((state) => state.events.connected ?? state.gl.domElement.parentElement);
 	const getState = useThree((state) => state.get);
 	const invalidate = useThree((state) => state.invalidate);
@@ -179,6 +179,7 @@ export function MasterCameraSystem({ view, screen, deskReadyRef, chairProgressRe
 			|| monitor !== monitorTarget
 			|| (animate && !pan.current.equals(pointer.current));
 		const monitorSettled = view === "monitor" && monitor === 1;
+		monitorSettledRef.current = monitorSettled;
 		if ((view === "room" && animate) || (moving && !monitorSettled)) invalidate();
 	}, -0.5);
 

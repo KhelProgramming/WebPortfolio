@@ -18,6 +18,31 @@ const TWILIGHT_SECONDS = 2.4;
 
 useGLTF.preload(MODEL_URL, false);
 
+const topLeft = new THREE.Vector3();
+const bottomRight = new THREE.Vector3();
+
+function alignMonitorToViewport(element, anchor, camera, width, height, desktopWidth, desktopHeight) {
+  topLeft
+    .set(-desktopWidth / 2, desktopHeight / 2, 0)
+    .applyMatrix4(anchor.matrixWorld)
+    .project(camera);
+
+  bottomRight
+    .set(desktopWidth / 2, -desktopHeight / 2, 0)
+    .applyMatrix4(anchor.matrixWorld)
+    .project(camera);
+
+  const left = Math.round((topLeft.x + 1) * width / 2);
+  const top = Math.round((1 - topLeft.y) * height / 2);
+  const right = Math.round((bottomRight.x + 1) * width / 2);
+  const bottom = Math.round((1 - bottomRight.y) * height / 2);
+
+  element.style.left = `${left}px`;
+  element.style.top = `${top}px`;
+  element.style.width = `${right - left}px`;
+  element.style.height = `${bottom - top}px`;
+}
+
 function getScreenDimensions(room, mesh) {
 	mesh.geometry.computeBoundingBox();
 	mesh.updateWorldMatrix(true, false);
@@ -50,6 +75,7 @@ export default function Experience({ isDarkMode, view, monitorElement, monitorLa
 	const motion = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)"), []);
 	const chairProgressRef = useRef(0);
 	const screenAnchor = useRef(null);
+	const monitorSettled = useRef(false);
 	const projection = useRef(null);
 	const firstPaint = useRef(null);
 	const { width: canvasWidth, height: canvasHeight } = useThree((state) => state.size);
@@ -75,11 +101,14 @@ export default function Experience({ isDarkMode, view, monitorElement, monitorLa
 		const display = new CSS3DObject(monitorElement);
 		display.matrixAutoUpdate = false;
 		display.element.style.opacity = "0";
+		display.element.classList.add("monitor-plane");
 		scene.add(display);
 		monitorLayer.current.appendChild(renderer.domElement);
 		projection.current = { renderer, scene, display };
 
 		return () => {
+			delete renderer.domElement.dataset.flatScreen;
+			display.element.classList.remove("monitor-plane");
 			display.removeFromParent();
 			renderer.domElement.remove();
 			projection.current = null;
@@ -141,26 +170,57 @@ export default function Experience({ isDarkMode, view, monitorElement, monitorLa
 	}, -2);
 
 	useFrame(({ camera }) => {
-		if (!projection.current || !screenAnchor.current) return;
-		const { renderer, scene, display } = projection.current;
-		// The HTML monitor sits above WebGL, so it needs the same reveal timing.
-		const opacity = isLoading ? 0 : isIntro ? THREE.MathUtils.smoothstep(introElapsed.current, 2.45, 3.45) : 1;
-		const visibility = String(opacity);
-		if (display.element.style.opacity !== visibility) display.element.style.opacity = visibility;
-		screenAnchor.current.updateWorldMatrix(true, false);
-		display.matrix.copy(screenAnchor.current.matrixWorld);
-		display.matrixWorldNeedsUpdate = true;
-		renderer.render(scene, camera);
-	}, 0.5);
+  if (!projection.current || !screenAnchor.current) return;
+
+  const { renderer, scene, display } = projection.current;
+  const opacity = isLoading ? 0 : isIntro
+    ? THREE.MathUtils.smoothstep(introElapsed.current, 2.45, 3.45)
+    : 1;
+  const visibility = String(opacity);
+
+  if (display.element.style.opacity !== visibility) {
+    display.element.style.opacity = visibility;
+  }
+
+  screenAnchor.current.updateWorldMatrix(true, false);
+  display.matrix.copy(screenAnchor.current.matrixWorld);
+  display.matrixWorldNeedsUpdate = true;
+  renderer.render(scene, camera);
+
+  const isFlat = renderer.domElement.dataset.flatScreen === "true";
+  const shouldFlatten = view === "monitor" && monitorSettled.current;
+
+  if (shouldFlatten) {
+    display.element.parentElement.classList.add("monitor-projection-camera");
+    renderer.domElement.dataset.flatScreen = "true";
+
+    alignMonitorToViewport(
+      display.element,
+      screenAnchor.current,
+      camera,
+      canvasWidth,
+      canvasHeight,
+      desktopWidth,
+      desktopHeight,
+    );
+  } else if (isFlat) {
+    delete renderer.domElement.dataset.flatScreen;
+    display.element.style.left = "";
+    display.element.style.top = "";
+    display.element.style.width = `${desktopWidth}px`;
+    display.element.style.height = `${desktopHeight}px`;
+  }
+}, 0.5);
 
 	return (
 		<>
 			<Lightings nightMix={nightMix} chairProgressRef={chairProgressRef} roomGroup={roomGroup} />
 			<MasterCameraSystem
-				view={view}
-				screen={screen}
-				deskReadyRef={deskReady}
-				chairProgressRef={chairProgressRef}
+  				view={view}
+  				screen={screen}
+  				deskReadyRef={deskReady}
+  				chairProgressRef={chairProgressRef}
+  				monitorSettledRef={monitorSettled}
 			/>
 
 			<group ref={roomGroup} onClick={onRoomClick}>
