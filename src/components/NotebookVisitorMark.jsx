@@ -2,9 +2,9 @@ import { useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CanvasTexture, SRGBColorSpace } from "three";
 
-// Position and rotation of the notebook cover in WebPortfolioDesk4.glb.
-const COVER_POSITION = [-1.347, 3.359, -1.027];
-const COVER_ROTATION = [-Math.PI / 2, 0, -0.297];
+// The stamp sits just in front of the notebook's exposed page edge.
+const PAGE_EDGE_POSITION = [-1.6797, 3.308, -0.9692];
+const PAGE_EDGE_ROTATION = [0, -0.297, 0];
 const SESSION_KEY = "between-deadlines.visit-session";
 const numberFormat = new Intl.NumberFormat("en-US");
 let visitRequest;
@@ -49,16 +49,16 @@ function NotebookInk({ visits }) {
     if (!context) return;
 
     const value = numberFormat.format(visits);
-    context.font = "bold 102px Georgia, serif";
+    context.font = "bold 110px Georgia, serif";
     context.textBaseline = "middle";
 
     const textWidth = Math.min(context.measureText(value).width, 353);
     const left = (canvas.width - (105 + textWidth)) / 2;
     const middle = left + 36;
 
-    context.strokeStyle = "#42291e";
-    context.fillStyle = "#42291e";
-    context.lineWidth = 9;
+    context.strokeStyle = "#2f1b12";
+    context.fillStyle = "#2f1b12";
+    context.lineWidth = 12;
     context.lineCap = "round";
 
     context.beginPath();
@@ -90,11 +90,11 @@ function NotebookInk({ visits }) {
   return (
     <mesh
       name="Notebook_Visitor_Stamp"
-      position={COVER_POSITION}
-      rotation={COVER_ROTATION}
+      position={PAGE_EDGE_POSITION}
+      rotation={PAGE_EDGE_ROTATION}
     >
-      <planeGeometry args={[0.36, 0.135]} />
-      <meshBasicMaterial
+        <planeGeometry args={[0.175, 0.07]} />
+        <meshBasicMaterial
         ref={material}
         transparent
         alphaTest={0.1}
