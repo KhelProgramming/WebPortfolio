@@ -28,7 +28,7 @@ function App() {
   const desktopFrame = useRef(null);
   const monitorControl = useRef(null);
   const deskReady = useRef(false);
-  const openedByHover = useRef(false);
+  const returnToDeskOnMouseLeave = useRef(false);
   const lastHoverPoint = useRef(null);
   const main = useRef(null);
   const introElapsed = useRef(0);
@@ -50,7 +50,7 @@ function App() {
         setDesktopReady(true);
       }
       if (event.data === "minios:powered-off") {
-        openedByHover.current = false;
+        returnToDeskOnMouseLeave.current = false;
         lastHoverPoint.current = null;
         setMonitorPowered(false);
         setView((current) => current === "monitor" ? "desk" : current);
@@ -106,14 +106,16 @@ function App() {
     });
   }
 
-  function enterMonitor(isHover) {
-    openedByHover.current = isHover;
+  function enterMonitor(returnOnMouseLeave) {
+    returnToDeskOnMouseLeave.current = returnOnMouseLeave;
     deskReady.current = false;
     roomSound.play("monitor");
     setView("monitor");
   }
 
   function handleScreenClick(event) {
+    const isMouseClick = event.nativeEvent.pointerType === "mouse" && event.detail > 0;
+
     if (isRoom) {
       enterDesk();
     } else if (!isMonitorPowered) {
@@ -121,8 +123,8 @@ function App() {
       setDesktopReady(false);
       setDesktopSession((current) => current + 1);
       setMonitorPowered(true);
-      enterMonitor(false);
-    } else if (event.nativeEvent.pointerType === "mouse" && event.detail > 0) {
+      enterMonitor(isMouseClick);
+    } else if (isMouseClick) {
       setView("room");
     } else {
       enterMonitor(false);
@@ -138,14 +140,14 @@ function App() {
   }
 
   const handleScreenLeave = useCallback((event) => {
-    if (!isMonitor || !openedByHover.current || event.pointerType !== "mouse" || document.fullscreenElement) return;
-    openedByHover.current = false;
+    if (!isMonitor || !returnToDeskOnMouseLeave.current || event.pointerType !== "mouse" || document.fullscreenElement) return;
+    returnToDeskOnMouseLeave.current = false;
     lastHoverPoint.current = { x: event.clientX, y: event.clientY };
     setView("desk");
   }, [isMonitor]);
 
   useLayoutEffect(() => {
-    if (!isMonitor || !openedByHover.current) return;
+    if (!isMonitor || !returnToDeskOnMouseLeave.current) return;
 
     function handlePointerOutside(event) {
       const { left, right, top, bottom } = monitorElement.getBoundingClientRect();
@@ -155,7 +157,7 @@ function App() {
       }
     }
 
-    // The monitor hit area is removed during hover zoom, which can swallow pointerleave.
+    // Removing the monitor hit area during zoom can swallow pointerleave.
     window.addEventListener("pointermove", handlePointerOutside, { passive: true });
     return () => window.removeEventListener("pointermove", handlePointerOutside);
   }, [handleScreenLeave, isMonitor, monitorElement]);
