@@ -2,6 +2,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { AnimationMixer, Box3, Color, MathUtils, Vector2, Vector3 } from "three";
 import { themeConfig } from "./Theme";
+import NotebookVisitorMark from "./NotebookVisitorMark";
 
 const { day, night } = themeConfig;
 const DAY_SIGN = new Color(day.colors.neonGlow);
@@ -217,7 +218,12 @@ function Room({ nightMix, room, view, chairProgressRef }) {
 		invalidate();
 	}, -0.25);
 
-	return <primitive object={scene} />;
+		return (
+		<>
+			<primitive object={scene} />
+			<NotebookVisitorMark />
+		</>
+	);
 }
 
 export default Room;
