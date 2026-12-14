@@ -20,6 +20,7 @@ function App() {
   const [isIntroTextVisible, setIntroTextVisible] = useState(false);
   const [isSceneReady, setSceneReady] = useState(false);
   const [isDesktopReady, setDesktopReady] = useState(false);
+  const [isDesktopMediaReady, setDesktopMediaReady] = useState(false);
   const [isMonitorPowered, setMonitorPowered] = useState(true);
   const [desktopSession, setDesktopSession] = useState(0);
   const [desktopWaitExpired, setDesktopWaitExpired] = useState(false);
@@ -32,7 +33,8 @@ function App() {
   const lastHoverPoint = useRef(null);
   const main = useRef(null);
   const introElapsed = useRef(0);
-  const isLoading = !isSceneReady || (desktopSession === 0 && !isDesktopReady && !desktopWaitExpired);
+  const isDesktopBootReady = isDesktopReady && isDesktopMediaReady;
+  const isLoading = !isSceneReady || (desktopSession === 0 && !isDesktopBootReady && !desktopWaitExpired);
   const hasEntered = !isLoading && entryState === "ready";
   const cameraView = !hasEntered ? "loading" : view === "landing" ? "room" : view;
   const roomSound = useRoomSound(isDarkMode, cameraView);
@@ -48,6 +50,9 @@ function App() {
       if (event.source !== desktopFrame.current?.contentWindow || event.origin !== desktopOrigin) return;
       if (event.data === "minios:ready") {
         setDesktopReady(true);
+      }
+	  if (event.data === "minios:media-ready") {
+        setDesktopMediaReady(true);
       }
       if (event.data === "minios:powered-off") {
         returnToDeskOnMouseLeave.current = false;
@@ -65,10 +70,10 @@ function App() {
   }, [isMonitorPowered, isDesk]);
 
   useEffect(() => {
-    if (!isSceneReady || isDesktopReady) return;
+    if (!isSceneReady || (desktopSession === 0 ? isDesktopBootReady : isDesktopReady)) return;
     const timeout = window.setTimeout(() => setDesktopWaitExpired(true), DESKTOP_WAIT_MS);
     return () => window.clearTimeout(timeout);
-  }, [isSceneReady, isDesktopReady]);
+  }, [desktopSession, isDesktopBootReady, isDesktopReady, isSceneReady]);
 
   const showControls = !showIntro;
   const revealIntroText = useCallback(() => setIntroTextVisible(true), []);
@@ -324,7 +329,7 @@ function App() {
               <span aria-hidden="true">→</span>
             </button>
             <p className="scene-loader__status" role="status">
-              {isLoading ? "Loading the room…" : roomSound.isSupported && roomSound.isEnabled ? "Sound plays as you enter" : "Ready to enter"}
+               {!isSceneReady ? "Loading the room…" : isLoading ? "Preparing MiniOS images…" : roomSound.isSupported && roomSound.isEnabled ? "Sound plays as you enter" : "Ready to enter"}
             </p>
           </div>
         </div>
