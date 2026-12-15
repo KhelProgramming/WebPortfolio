@@ -28,7 +28,6 @@ function App() {
   const monitorLayer = useRef(null);
   const desktopFrame = useRef(null);
   const monitorControl = useRef(null);
-  const deskReady = useRef(false);
   const returnToDeskOnMouseLeave = useRef(false);
   const lastHoverPoint = useRef(null);
   const main = useRef(null);
@@ -51,7 +50,7 @@ function App() {
       if (event.data === "minios:ready") {
         setDesktopReady(true);
       }
-	  if (event.data === "minios:media-ready") {
+      if (event.data === "minios:media-ready") {
         setDesktopMediaReady(true);
       }
       if (event.data === "minios:powered-off") {
@@ -97,7 +96,6 @@ function App() {
   }
 
   function enterDesk() {
-    deskReady.current = false;
     lastHoverPoint.current = null;
     roomSound.play("chair");
     setView("desk");
@@ -113,7 +111,6 @@ function App() {
 
   function enterMonitor(returnOnMouseLeave) {
     returnToDeskOnMouseLeave.current = returnOnMouseLeave;
-    deskReady.current = false;
     roomSound.play("monitor");
     setView("monitor");
   }
@@ -139,8 +136,8 @@ function App() {
   function handleScreenMove(event) {
     if (!isMonitorPowered || event.pointerType !== "mouse") return;
     const previous = lastHoverPoint.current;
+    if (previous?.x === event.clientX && previous?.y === event.clientY) return;
     lastHoverPoint.current = { x: event.clientX, y: event.clientY };
-    if (!deskReady.current || (previous?.x === event.clientX && previous?.y === event.clientY)) return;
     enterMonitor(true);
   }
 
@@ -276,7 +273,6 @@ function App() {
               view={cameraView}
               monitorElement={monitorElement}
               monitorLayer={monitorLayer}
-              deskReady={deskReady}
               onSceneReady={() => setSceneReady(true)}
               introElapsed={introElapsed}
               onRoomClick={handleRoomClick}
@@ -329,7 +325,7 @@ function App() {
               <span aria-hidden="true">→</span>
             </button>
             <p className="scene-loader__status" role="status">
-               {!isSceneReady ? "Loading the room…" : isLoading ? "Preparing MiniOS images…" : roomSound.isSupported && roomSound.isEnabled ? "Sound plays as you enter" : "Ready to enter"}
+              {!isSceneReady ? "Loading the room…" : isLoading ? "Preparing MiniOS images…" : roomSound.isSupported && roomSound.isEnabled ? "Sound plays as you enter" : "Ready to enter"}
             </p>
           </div>
         </div>
